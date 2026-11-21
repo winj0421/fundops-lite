@@ -1,0 +1,8 @@
+spring:
+  application:
+    name: fundops-lite
+  profiles:
+    active: dev
+
+server:
+  port: 8080
