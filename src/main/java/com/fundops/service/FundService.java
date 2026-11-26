@@ -18,7 +18,18 @@ public class FundService {
     public List<FundInfo> getAllFunds() {
         return fundMapper.selectAll();
     }
+
     public FundInfo getFundById(Long id) {
-        return fundMapper.selectById(id);
+        FundInfo fund = fundMapper.selectById(id);
+
+        if (fund == null) {
+            throw new RuntimeException("基金不存在");
+        }
+
+        return fund;
+    }
+
+    public List<FundInfo> getFundsByType(String fundType) {
+        return fundMapper.selectByType(fundType);
     }
 }

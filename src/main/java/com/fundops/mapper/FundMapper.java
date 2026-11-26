@@ -31,4 +31,16 @@ public interface FundMapper {
             WHERE id = #{id}
             """)
     FundInfo selectById(Long id);
+
+    @Select("""
+        SELECT
+            id,
+            fund_code AS fundCode,
+            fund_name AS fundName,
+            fund_type AS fundType,
+            nav
+        FROM fund_info
+        WHERE fund_type = #{fundType}
+        """)
+    List<FundInfo> selectByType(String fundType);
 }
