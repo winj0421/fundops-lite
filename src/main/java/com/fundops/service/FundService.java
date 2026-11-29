@@ -1,10 +1,10 @@
 package com.fundops.service;
 
+import java.util.List;
 import com.fundops.entity.FundInfo;
 import com.fundops.mapper.FundMapper;
 import org.springframework.stereotype.Service;
-
-import java.util.List;
+import com.fundops.common.PageResult;
 
 @Service
 public class FundService {
@@ -29,7 +29,35 @@ public class FundService {
         return fund;
     }
 
-    public List<FundInfo> getFundsByType(String fundType) {
+    public List<FundInfo> getFundsByType(String fundType)
+    {
         return fundMapper.selectByType(fundType);
+    }
+
+    /*
+    public List<FundInfo> getFundsByPage(int page, int size) {
+        int offset = (page - 1) * size;
+        return fundMapper.selectPage(offset, size);
+    }
+    */
+
+    public PageResult<FundInfo> getFundsByPage(int page, int size) {
+        int offset = (page - 1) * size;
+        List<FundInfo> records = fundMapper.selectPage(offset, size);
+        long total = fundMapper.countAll();
+        int totalPages = (int) ((total + size - 1) / size);
+
+        // 封装分页结果
+        return new PageResult<>(
+                page,
+                size,
+                total,
+                totalPages,
+                records
+        );
+    }
+
+    public long countAllFunds() {
+        return fundMapper.countAll();
     }
 }

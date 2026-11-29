@@ -1,5 +1,6 @@
 package com.fundops.common;
 
+//统一API返回格式
 public class Result<T> {
 
     private Integer code;
