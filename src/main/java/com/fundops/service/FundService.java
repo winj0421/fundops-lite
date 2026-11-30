@@ -5,6 +5,7 @@ import com.fundops.entity.FundInfo;
 import com.fundops.mapper.FundMapper;
 import org.springframework.stereotype.Service;
 import com.fundops.common.PageResult;
+import com.fundops.common.NotFoundException;
 
 @Service
 public class FundService {
@@ -23,7 +24,7 @@ public class FundService {
         FundInfo fund = fundMapper.selectById(id);
 
         if (fund == null) {
-            throw new RuntimeException("基金不存在");
+            throw new NotFoundException("基金不存在");
         }
 
         return fund;
