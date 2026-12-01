@@ -1,8 +1,8 @@
-package com.fundops.service;
+package com.fundops.user.service;
 
 import com.fundops.common.NotFoundException;
-import com.fundops.entity.UserInfo;
-import com.fundops.mapper.UserMapper;
+import com.fundops.user.entity.UserInfo;
+import com.fundops.user.mapper.UserMapper;
 import org.springframework.stereotype.Service;
 
 import java.util.List;

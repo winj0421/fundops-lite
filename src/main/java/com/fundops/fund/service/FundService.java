@@ -1,8 +1,8 @@
-package com.fundops.service;
+package com.fundops.fund.service;
 
 import java.util.List;
-import com.fundops.entity.FundInfo;
-import com.fundops.mapper.FundMapper;
+import com.fundops.fund.entity.FundInfo;
+import com.fundops.fund.mapper.FundMapper;
 import org.springframework.stereotype.Service;
 import com.fundops.common.PageResult;
 import com.fundops.common.NotFoundException;

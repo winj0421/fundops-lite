@@ -1,8 +1,8 @@
-package com.fundops.controller;
+package com.fundops.user.controller;
 
 import com.fundops.common.Result;
-import com.fundops.entity.UserInfo;
-import com.fundops.service.UserService;
+import com.fundops.user.entity.UserInfo;
+import com.fundops.user.service.UserService;
 import org.springframework.web.bind.annotation.*;
 import jakarta.validation.constraints.NotBlank;
 

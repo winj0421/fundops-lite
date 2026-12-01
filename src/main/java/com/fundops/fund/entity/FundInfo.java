@@ -1,6 +1,7 @@
-package com.fundops.entity;
+package com.fundops.fund.entity;
 
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 
 public class FundInfo {
 
@@ -13,6 +14,12 @@ public class FundInfo {
     private String fundType;
 
     private BigDecimal nav;
+
+    private Integer status;
+
+    private LocalDateTime createTime;
+
+    private LocalDateTime updateTime;
 
     public FundInfo() {
     }
@@ -55,6 +62,30 @@ public class FundInfo {
 
     public void setNav(BigDecimal nav) {
         this.nav = nav;
+    }
+
+    public Integer getStatus() {
+        return status;
+    }
+
+    public void setStatus(Integer status) {
+        this.status = status;
+    }
+
+    public LocalDateTime getCreateTime() {
+        return createTime;
+    }
+
+    public void setCreateTime(LocalDateTime createTime) {
+        this.createTime = createTime;
+    }
+
+    public LocalDateTime getUpdateTime() {
+        return updateTime;
+    }
+
+    public void setUpdateTime(LocalDateTime updateTime) {
+        this.updateTime = updateTime;
     }
 
 }

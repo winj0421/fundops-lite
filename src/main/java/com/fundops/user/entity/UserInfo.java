@@ -1,4 +1,4 @@
-package com.fundops.entity;
+package com.fundops.user.entity;
 
 import lombok.Data;
 import java.time.LocalDateTime;
@@ -10,7 +10,11 @@ public class UserInfo {
 
     private String username;
 
+    private String password;
+
     private String realName;
+
+    private String role;
 
     private Integer status;
 

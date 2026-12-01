@@ -1,8 +1,8 @@
-package com.fundops.controller;
+package com.fundops.fund.controller;
 
-import com.fundops.entity.FundInfo;
+import com.fundops.fund.entity.FundInfo;
 import com.fundops.common.Result;
-import com.fundops.service.FundService;
+import com.fundops.fund.service.FundService;
 import com.fundops.common.PageResult;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
