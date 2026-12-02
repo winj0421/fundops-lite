@@ -7,7 +7,9 @@ import com.fundops.fund.entity.FundInfo;
 import com.fundops.fund.mapper.FundMapper;
 import com.fundops.order.entity.FundOrder;
 import com.fundops.order.enums.OrderStatus;
+import com.fundops.order.event.OrderCreatedEvent;
 import com.fundops.order.mapper.OrderMapper;
+import com.fundops.order.messaging.OrderEventProducer;
 import com.fundops.user.entity.UserInfo;
 import com.fundops.user.mapper.UserMapper;
 import org.slf4j.Logger;
@@ -17,6 +19,8 @@ import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.math.BigDecimal;
 import java.time.Duration;
@@ -49,19 +53,22 @@ public class OrderService {
     private final StringRedisTemplate stringRedisTemplate;
     private final RedisLockService redisLockService;
     private final RateLimitService rateLimitService;
+    private final OrderEventProducer orderEventProducer;
 
     public OrderService(OrderMapper orderMapper,
                         FundMapper fundMapper,
                         UserMapper userMapper,
                         StringRedisTemplate stringRedisTemplate,
                         RedisLockService redisLockService,
-                        RateLimitService rateLimitService) {
+                        RateLimitService rateLimitService,
+                        OrderEventProducer orderEventProducer) {
         this.orderMapper = orderMapper;
         this.fundMapper = fundMapper;
         this.userMapper = userMapper;
         this.stringRedisTemplate = stringRedisTemplate;
         this.redisLockService = redisLockService;
         this.rateLimitService = rateLimitService;
+        this.orderEventProducer = orderEventProducer;
     }
 
     // 创建申购订单
@@ -158,6 +165,7 @@ public class OrderService {
                     orderNo, userId, fundId, amount);
 
             // 发布订单创建事件（事务提交后由消费者推进状态）
+            publishOrderCreatedEvent(order);
         } catch (DuplicateKeyException e) {
             // 并发下唯一约束冲突：另一个事务可能尚未提交，短暂重试查询
             log.warn("订单唯一约束冲突，重试查询已有订单: userId={}, idemKey={}", userId, idempotencyKey);
@@ -165,6 +173,9 @@ public class OrderService {
             if (dup != null) {
                 cacheOrderNo(userId, idempotencyKey, dup.getOrderNo());
                 // 如果已有订单还是 PENDING，可能是之前创建时事件发送失败，补偿发布
+                if (dup.getStatus() == OrderStatus.PENDING) {
+                    publishOrderCreatedEvent(dup);
+                }
                 return dup;
             }
             throw new IllegalStateException("订单创建失败，请重试");
@@ -173,6 +184,44 @@ public class OrderService {
         return order;
     }
 
+    // 发布订单创建事件到 RabbitMQ（在事务提交后发送，避免消费者查询时订单尚未落库）
+    private void publishOrderCreatedEvent(FundOrder order) {
+        try {
+            OrderCreatedEvent event = new OrderCreatedEvent(
+                    order.getOrderNo(),
+                    order.getUserId(),
+                    order.getFundId(),
+                    order.getAmount(),
+                    order.getIdempotencyKey(),
+                    LocalDateTime.now().toString()
+            );
+
+            if (TransactionSynchronizationManager.isSynchronizationActive()) {
+                // 有事务时，注册同步回调，在事务提交后发送
+                TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                    @Override
+                    public void afterCommit() {
+                        try {
+                            orderEventProducer.publishOrderCreated(event);
+                        } catch (Exception e) {
+                            // 消息发布失败不能影响已提交的订单，仅记录日志
+                            log.error("事务提交后发布订单事件失败: orderNo={}, error={}",
+                                    order.getOrderNo(), e.getMessage());
+                        }
+                    }
+                });
+            } else {
+                // 无事务时直接发送
+                try {
+                    orderEventProducer.publishOrderCreated(event);
+                } catch (Exception e) {
+                    log.error("发布订单事件失败: orderNo={}, error={}", order.getOrderNo(), e.getMessage());
+                }
+            }
+        } catch (Exception e) {
+            log.error("发布订单创建事件失败: orderNo={}, error={}", order.getOrderNo(), e.getMessage());
+        }
+    }
 
     // 先查 Redis 幂等缓存（只缓存 orderNo，避免读到过期的订单状态），再按订单号查库
     private FundOrder findCachedOrder(Long userId, String idempotencyKey) {
