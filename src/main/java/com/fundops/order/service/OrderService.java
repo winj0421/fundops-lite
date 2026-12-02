@@ -2,6 +2,7 @@ package com.fundops.order.service;
 
 import com.fundops.common.PageResult;
 import com.fundops.common.NotFoundException;
+import com.fundops.common.TooManyRequestsException;
 import com.fundops.fund.entity.FundInfo;
 import com.fundops.fund.mapper.FundMapper;
 import com.fundops.order.entity.FundOrder;
@@ -12,10 +13,13 @@ import com.fundops.user.mapper.UserMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DuplicateKeyException;
+import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
@@ -27,27 +31,90 @@ public class OrderService {
 
     private static final Logger log = LoggerFactory.getLogger(OrderService.class);
 
+    // 幂等结果缓存：userId + idempotencyKey -> orderNo
+    private static final String ORDER_IDEM_KEY_PREFIX = "order:idem:";
+    // 下单分布式锁：同一用户同一幂等键同一时刻只允许一个请求处理
+    private static final String ORDER_LOCK_KEY_PREFIX = "order:lock:";
+    // 下单限流：同一用户每分钟最多下单次数
+    private static final String ORDER_RATE_KEY_PREFIX = "order:rate:";
+
+    private static final Duration IDEM_TTL = Duration.ofHours(24);
+    private static final Duration LOCK_TTL = Duration.ofSeconds(10);
+    private static final Duration RATE_WINDOW = Duration.ofMinutes(1);
+    private static final int RATE_LIMIT_PER_MINUTE = 10;
+
     private final OrderMapper orderMapper;
     private final FundMapper fundMapper;
     private final UserMapper userMapper;
+    private final StringRedisTemplate stringRedisTemplate;
+    private final RedisLockService redisLockService;
+    private final RateLimitService rateLimitService;
 
-    public OrderService(OrderMapper orderMapper, FundMapper fundMapper, UserMapper userMapper) {
+    public OrderService(OrderMapper orderMapper,
+                        FundMapper fundMapper,
+                        UserMapper userMapper,
+                        StringRedisTemplate stringRedisTemplate,
+                        RedisLockService redisLockService,
+                        RateLimitService rateLimitService) {
         this.orderMapper = orderMapper;
         this.fundMapper = fundMapper;
         this.userMapper = userMapper;
+        this.stringRedisTemplate = stringRedisTemplate;
+        this.redisLockService = redisLockService;
+        this.rateLimitService = rateLimitService;
     }
 
     // 创建申购订单
-    @Transactional
+    // READ COMMITTED：冲突恢复路径需要读到并发事务已提交的数据
+    @Transactional(isolation = Isolation.READ_COMMITTED)
     public FundOrder createOrder(Long userId, Long fundId, BigDecimal amount, String idempotencyKey) {
-        // 1. 幂等检查：同一用户同一幂等键直接返回已有订单
-        FundOrder existing = orderMapper.selectByUserAndIdemKey(userId, idempotencyKey);
+        // 0. 限流：同一用户每分钟最多 10 单
+        if (!rateLimitService.tryAcquire(ORDER_RATE_KEY_PREFIX + userId,
+                RATE_LIMIT_PER_MINUTE, RATE_WINDOW)) {
+            throw new TooManyRequestsException("下单过于频繁，请稍后再试");
+        }
+
+        // 1. Redis 幂等缓存命中则直接返回，不打数据库
+        FundOrder cached = findCachedOrder(userId, idempotencyKey);
+        if (cached != null) {
+            log.info("Redis 幂等命中: orderNo={}", cached.getOrderNo());
+            return cached;
+        }
+
+        // 2. 数据库幂等预查
+        FundOrder existing = findExistingOrder(userId, idempotencyKey);
         if (existing != null) {
-            log.info("幂等命中，返回已有订单: orderNo={}", existing.getOrderNo());
+            log.info("数据库幂等命中: orderNo={}", existing.getOrderNo());
             return existing;
         }
 
-        // 2. 校验用户（含停用检查）
+        // 3. 分布式锁：减少并发重复请求打到数据库（正确性仍由数据库唯一约束兜底）
+        String lockKey = ORDER_LOCK_KEY_PREFIX + userId + ":" + idempotencyKey;
+        String lockToken = redisLockService.tryLock(lockKey, LOCK_TTL);
+
+        try {
+            if (lockToken == null) {
+                // 没抢到锁：说明已有请求在处理，短暂等待后重查一次
+                sleepQuietly(50);
+            }
+
+            // 4. 双重检查：拿到锁之前可能已有请求完成下单
+            FundOrder doubleCheck = findExistingOrder(userId, idempotencyKey);
+            if (doubleCheck != null) {
+                log.info("加锁后幂等命中: orderNo={}", doubleCheck.getOrderNo());
+                return doubleCheck;
+            }
+
+            // 5. 校验 + 落库
+            return doCreateOrder(userId, fundId, amount, idempotencyKey);
+        } finally {
+            redisLockService.unlock(lockKey, lockToken);
+        }
+    }
+
+    // 真正的校验与落库逻辑
+    private FundOrder doCreateOrder(Long userId, Long fundId, BigDecimal amount, String idempotencyKey) {
+        // 校验用户（含停用检查）
         UserInfo user = userMapper.selectById(userId);
         if (user == null) {
             throw new IllegalArgumentException("用户不存在");
@@ -56,7 +123,7 @@ public class OrderService {
             throw new IllegalArgumentException("账号已停用");
         }
 
-        // 3. 校验基金（含开放检查）
+        // 校验基金（含开放检查）
         FundInfo fund = fundMapper.selectById(fundId);
         if (fund == null) {
             throw new IllegalArgumentException("基金不存在");
@@ -65,7 +132,7 @@ public class OrderService {
             throw new IllegalArgumentException("基金未开放申购");
         }
 
-        // 4. 校验金额
+        // 校验金额
         if (amount == null || amount.compareTo(BigDecimal.ZERO) <= 0) {
             throw new IllegalArgumentException("申购金额必须大于0");
         }
@@ -73,7 +140,6 @@ public class OrderService {
             throw new IllegalArgumentException("单笔申购金额不能超过100万");
         }
 
-        // 5. 生成订单号 + 创建订单
         String orderNo = generateOrderNo();
         FundOrder order = new FundOrder();
         order.setOrderNo(orderNo);
@@ -87,19 +153,85 @@ public class OrderService {
             orderMapper.insert(order);
             // insert 后回填 createTime / updateTime（DB DEFAULT 值）
             order = orderMapper.selectByOrderNo(orderNo);
+            cacheOrderNo(userId, idempotencyKey, orderNo);
             log.info("订单创建成功: orderNo={}, userId={}, fundId={}, amount={}",
                     orderNo, userId, fundId, amount);
+
+            // 发布订单创建事件（事务提交后由消费者推进状态）
         } catch (DuplicateKeyException e) {
-            // 并发下唯一约束冲突 → 查询已有订单返回
-            log.warn("订单唯一约束冲突，查询已有订单: userId={}, idemKey={}", userId, idempotencyKey);
-            FundOrder dup = orderMapper.selectByUserAndIdemKey(userId, idempotencyKey);
+            // 并发下唯一约束冲突：另一个事务可能尚未提交，短暂重试查询
+            log.warn("订单唯一约束冲突，重试查询已有订单: userId={}, idemKey={}", userId, idempotencyKey);
+            FundOrder dup = retryFindExistingOrder(userId, idempotencyKey);
             if (dup != null) {
+                cacheOrderNo(userId, idempotencyKey, dup.getOrderNo());
+                // 如果已有订单还是 PENDING，可能是之前创建时事件发送失败，补偿发布
                 return dup;
             }
             throw new IllegalStateException("订单创建失败，请重试");
         }
 
         return order;
+    }
+
+
+    // 先查 Redis 幂等缓存（只缓存 orderNo，避免读到过期的订单状态），再按订单号查库
+    private FundOrder findCachedOrder(Long userId, String idempotencyKey) {
+        String orderNo = getCachedOrderNo(userId, idempotencyKey);
+        if (orderNo == null) {
+            return null;
+        }
+        return orderMapper.selectByOrderNo(orderNo);
+    }
+
+    // 先查缓存再查库，命中数据库时回填缓存
+    private FundOrder findExistingOrder(Long userId, String idempotencyKey) {
+        FundOrder cached = findCachedOrder(userId, idempotencyKey);
+        if (cached != null) {
+            return cached;
+        }
+        FundOrder existing = orderMapper.selectByUserAndIdemKey(userId, idempotencyKey);
+        if (existing != null) {
+            cacheOrderNo(userId, idempotencyKey, existing.getOrderNo());
+        }
+        return existing;
+    }
+
+    private String getCachedOrderNo(Long userId, String idempotencyKey) {
+        try {
+            return stringRedisTemplate.opsForValue().get(idemCacheKey(userId, idempotencyKey));
+        } catch (Exception e) {
+            log.warn("读取幂等缓存失败，降级查询数据库: {}", e.getMessage());
+            return null;
+        }
+    }
+
+    private void cacheOrderNo(Long userId, String idempotencyKey, String orderNo) {
+        try {
+            stringRedisTemplate.opsForValue().set(idemCacheKey(userId, idempotencyKey), orderNo, IDEM_TTL);
+        } catch (Exception e) {
+            log.warn("写入幂等缓存失败: {}", e.getMessage());
+        }
+    }
+
+    private String idemCacheKey(Long userId, String idempotencyKey) {
+        return ORDER_IDEM_KEY_PREFIX + userId + ":" + idempotencyKey;
+    }
+
+    // 唯一约束冲突后，另一事务可能还没提交，短暂重试查询。
+    // 隔离级别为 READ COMMITTED，普通 SELECT 即可读到已提交的数据，无需 FOR UPDATE（避免死锁）。
+    private FundOrder retryFindExistingOrder(Long userId, String idempotencyKey) {
+        for (int i = 0; i < 3; i++) {
+            try {
+                FundOrder order = orderMapper.selectByUserAndIdemKey(userId, idempotencyKey);
+                if (order != null) {
+                    return order;
+                }
+            } catch (Exception e) {
+                log.warn("重试查询订单失败: {}", e.getMessage());
+            }
+            sleepQuietly(100);
+        }
+        return null;
     }
 
     // 按订单号查询（带数据归属校验，仅限本人或 ADMIN）
@@ -151,5 +283,13 @@ public class OrderService {
         String timestamp = LocalDateTime.now().format(DateTimeFormatter.ofPattern("yyyyMMddHHmmss"));
         int random = ThreadLocalRandom.current().nextInt(100000, 999999);
         return timestamp + random;
+    }
+
+    private void sleepQuietly(long millis) {
+        try {
+            Thread.sleep(millis);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
     }
 }

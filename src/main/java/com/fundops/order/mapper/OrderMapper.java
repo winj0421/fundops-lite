@@ -26,6 +26,10 @@ public interface OrderMapper {
     @Select("SELECT * FROM fund_order WHERE user_id = #{userId} AND idempotency_key = #{idempotencyKey}")
     FundOrder selectByUserAndIdemKey(@Param("userId") Long userId, @Param("idempotencyKey") String idempotencyKey);
 
+    // 当前读（加锁读），绕过 REPEATABLE READ 的一致性快照，能看到其他事务刚提交的订单
+    @Select("SELECT * FROM fund_order WHERE user_id = #{userId} AND idempotency_key = #{idempotencyKey} FOR UPDATE")
+    FundOrder selectByUserAndIdemKeyForUpdate(@Param("userId") Long userId, @Param("idempotencyKey") String idempotencyKey);
+
     @Select("SELECT * FROM fund_order WHERE user_id = #{userId} ORDER BY create_time DESC LIMIT #{size} OFFSET #{offset}")
     List<FundOrder> selectByUserId(@Param("userId") Long userId, @Param("offset") int offset, @Param("size") int size);
 

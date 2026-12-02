@@ -49,6 +49,13 @@ public class GlobalExceptionHandler {
         return Result.error(400, e.getMessage());
     }
 
+    // 处理请求过于频繁（限流）
+    @ExceptionHandler(TooManyRequestsException.class)
+    @ResponseStatus(HttpStatus.TOO_MANY_REQUESTS)
+    public Result<Void> handleTooManyRequests(TooManyRequestsException e) {
+        return Result.error(429, e.getMessage());
+    }
+
     // 处理缺少必填请求参数
     @ExceptionHandler(MissingServletRequestParameterException.class)
     @ResponseStatus(HttpStatus.BAD_REQUEST)
