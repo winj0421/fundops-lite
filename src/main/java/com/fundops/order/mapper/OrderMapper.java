@@ -1,0 +1,37 @@
+package com.fundops.order.mapper;
+
+import com.fundops.order.entity.FundOrder;
+import org.apache.ibatis.annotations.Insert;
+import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Options;
+import org.apache.ibatis.annotations.Param;
+import org.apache.ibatis.annotations.Select;
+import org.apache.ibatis.annotations.Update;
+
+import java.util.List;
+
+@Mapper
+public interface OrderMapper {
+
+    @Insert("""
+        INSERT INTO fund_order (order_no, user_id, fund_id, amount, status, idempotency_key)
+        VALUES (#{orderNo}, #{userId}, #{fundId}, #{amount}, #{status}, #{idempotencyKey})
+        """)
+    @Options(useGeneratedKeys = true, keyProperty = "id")
+    int insert(FundOrder order);
+
+    @Select("SELECT * FROM fund_order WHERE order_no = #{orderNo}")
+    FundOrder selectByOrderNo(@Param("orderNo") String orderNo);
+
+    @Select("SELECT * FROM fund_order WHERE user_id = #{userId} AND idempotency_key = #{idempotencyKey}")
+    FundOrder selectByUserAndIdemKey(@Param("userId") Long userId, @Param("idempotencyKey") String idempotencyKey);
+
+    @Select("SELECT * FROM fund_order WHERE user_id = #{userId} ORDER BY create_time DESC LIMIT #{size} OFFSET #{offset}")
+    List<FundOrder> selectByUserId(@Param("userId") Long userId, @Param("offset") int offset, @Param("size") int size);
+
+    @Select("SELECT COUNT(*) FROM fund_order WHERE user_id = #{userId}")
+    long countByUserId(@Param("userId") Long userId);
+
+    @Update("UPDATE fund_order SET status = #{status} WHERE order_no = #{orderNo} AND status = #{expectedStatus}")
+    int updateStatus(@Param("orderNo") String orderNo, @Param("expectedStatus") String expectedStatus, @Param("status") String status);
+}
