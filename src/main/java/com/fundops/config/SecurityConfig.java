@@ -91,6 +91,9 @@ public class SecurityConfig {
                 .requestMatchers(HttpMethod.POST, "/api/orders").hasAnyRole("USER", "ADMIN")
                 .requestMatchers(HttpMethod.GET, "/api/orders/**").hasAnyRole("USER", "ADMIN")
 
+                // 用户管理：仅 ADMIN（USER 调用返回 403）
+                .requestMatchers("/api/users/**").hasRole("ADMIN")
+
                 // 其他所有接口 —— 登录即可访问
                 .anyRequest().authenticated()
             )

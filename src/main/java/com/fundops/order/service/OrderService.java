@@ -6,6 +6,7 @@ import com.fundops.common.TooManyRequestsException;
 import com.fundops.common.metrics.MetricsService;
 import com.fundops.fund.entity.FundInfo;
 import com.fundops.fund.mapper.FundMapper;
+import com.fundops.order.dto.OrderResponse;
 import com.fundops.order.entity.FundOrder;
 import com.fundops.order.enums.OrderStatus;
 import com.fundops.order.event.OrderCreatedEvent;
@@ -27,7 +28,9 @@ import java.math.BigDecimal;
 import java.time.Duration;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.ThreadLocalRandom;
 
 // 订单核心业务
@@ -318,6 +321,60 @@ public class OrderService {
         long total = orderMapper.countByUserId(userId);
         int totalPages = (int) ((total + size - 1) / size);
         return new PageResult<>(page, size, total, totalPages, records);
+    }
+
+    // 管理员视图：分页查询全部用户订单（仅 Controller 判定 ADMIN 后调用）
+    public PageResult<FundOrder> getAllOrders(int page, int size) {
+        int offset = (page - 1) * size;
+        List<FundOrder> records = orderMapper.selectAll(offset, size);
+        long total = orderMapper.countAll();
+        int totalPages = (int) ((total + size - 1) / size);
+        return new PageResult<>(page, size, total, totalPages, records);
+    }
+
+    // ---- 实体 -> 对外 DTO：不暴露幂等键、补偿次数等内部字段 ----
+    public OrderResponse toResponse(FundOrder order) {
+        return toResponse(order, new HashMap<>());
+    }
+
+    public List<OrderResponse> toResponses(List<FundOrder> orders) {
+        Map<Long, FundInfo> fundCache = new HashMap<>();
+        return orders.stream().map(o -> toResponse(o, fundCache)).toList();
+    }
+
+    public PageResult<OrderResponse> toResponsePage(PageResult<FundOrder> page) {
+        List<OrderResponse> records = toResponses(page.getRecords());
+        return new PageResult<>(page.getPage(), page.getSize(), page.getTotal(),
+                page.getTotalPages(), records);
+    }
+
+    private OrderResponse toResponse(FundOrder order, Map<Long, FundInfo> fundCache) {
+        OrderResponse resp = new OrderResponse();
+        resp.setId(order.getId());
+        resp.setOrderNo(order.getOrderNo());
+        resp.setUserId(order.getUserId());
+        resp.setFundId(order.getFundId());
+        FundInfo fund = resolveFund(order.getFundId(), fundCache);
+        resp.setFundCode(fund == null ? null : fund.getFundCode());
+        resp.setFundName(fund == null ? null : fund.getFundName());
+        resp.setAmount(order.getAmount());
+        resp.setStatus(order.getStatus());
+        resp.setCreateTime(order.getCreateTime());
+        resp.setUpdateTime(order.getUpdateTime());
+        return resp;
+    }
+
+    // 基金信息取自真实基金数据；同一页内按 fundId 缓存，避免 N+1 重复查询
+    private FundInfo resolveFund(Long fundId, Map<Long, FundInfo> cache) {
+        if (fundId == null) {
+            return null;
+        }
+        if (cache.containsKey(fundId)) {
+            return cache.get(fundId);
+        }
+        FundInfo fund = fundMapper.selectById(fundId);
+        cache.put(fundId, fund);
+        return fund;
     }
 
     // 订单状态流转（内部方法，状态机校验 + 乐观锁）

@@ -36,6 +36,13 @@ public interface OrderMapper {
     @Select("SELECT COUNT(*) FROM fund_order WHERE user_id = #{userId}")
     long countByUserId(@Param("userId") Long userId);
 
+    // 管理员视图：全部用户订单
+    @Select("SELECT * FROM fund_order ORDER BY create_time DESC, id DESC LIMIT #{size} OFFSET #{offset}")
+    List<FundOrder> selectAll(@Param("offset") int offset, @Param("size") int size);
+
+    @Select("SELECT COUNT(*) FROM fund_order")
+    long countAll();
+
     @Update("UPDATE fund_order SET status = #{status} WHERE order_no = #{orderNo} AND status = #{expectedStatus}")
     int updateStatus(@Param("orderNo") String orderNo, @Param("expectedStatus") String expectedStatus, @Param("status") String status);
 

@@ -8,13 +8,24 @@ import java.time.LocalDateTime;
 // 订单查询响应
 public class OrderResponse {
 
+    private Long id;
     private String orderNo;
     private Long userId;
     private Long fundId;
+    private String fundCode;
     private String fundName;
     private BigDecimal amount;
     private OrderStatus status;
     private LocalDateTime createTime;
+    private LocalDateTime updateTime;
+
+    public Long getId() {
+        return id;
+    }
+
+    public void setId(Long id) {
+        this.id = id;
+    }
 
     public String getOrderNo() {
         return orderNo;
@@ -38,6 +49,14 @@ public class OrderResponse {
 
     public void setFundId(Long fundId) {
         this.fundId = fundId;
+    }
+
+    public String getFundCode() {
+        return fundCode;
+    }
+
+    public void setFundCode(String fundCode) {
+        this.fundCode = fundCode;
     }
 
     public String getFundName() {
@@ -70,5 +89,13 @@ public class OrderResponse {
 
     public void setCreateTime(LocalDateTime createTime) {
         this.createTime = createTime;
+    }
+
+    public LocalDateTime getUpdateTime() {
+        return updateTime;
+    }
+
+    public void setUpdateTime(LocalDateTime updateTime) {
+        this.updateTime = updateTime;
     }
 }
