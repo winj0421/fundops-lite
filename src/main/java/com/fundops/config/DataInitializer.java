@@ -37,8 +37,23 @@ public class DataInitializer implements CommandLineRunner {
             }
         }
 
-        // zhangsan 设为管理员
-        userMapper.updateRole("zhangsan", "ADMIN");
+        // 确保管理员账号 winj 存在；不存在则新建（默认密码 123456）
+        UserInfo winj = userMapper.selectByUsernameForAuth("winj");
+        if (winj == null) {
+            UserInfo admin = new UserInfo();
+            admin.setUsername("winj");
+            admin.setPassword(defaultHash);
+            admin.setRealName("winj");
+            admin.setRole("ADMIN");
+            admin.setStatus(1);
+            admin.setPhone("13800000004");
+            userMapper.insert(admin);
+            log.info("创建管理员用户: winj");
+        }
+        userMapper.updateRole("winj", "ADMIN");
+
+        // zhangsan 不再作为管理员，降为普通用户
+        userMapper.updateRole("zhangsan", "USER");
         log.info("数据初始化完成");
     }
 }

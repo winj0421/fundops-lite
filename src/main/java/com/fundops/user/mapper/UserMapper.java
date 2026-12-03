@@ -1,10 +1,7 @@
 package com.fundops.user.mapper;
 
 import com.fundops.user.entity.UserInfo;
-import org.apache.ibatis.annotations.Mapper;
-import org.apache.ibatis.annotations.Select;
-import org.apache.ibatis.annotations.Update;
-import org.apache.ibatis.annotations.Param;
+import org.apache.ibatis.annotations.*;
 
 import java.util.List;
 
@@ -25,4 +22,9 @@ public interface UserMapper {
 
     @Update("UPDATE user_info SET role = #{role} WHERE username = #{username}")
     int updateRole(@Param("username") String username, @Param("role") String role);
+
+    @Insert("INSERT INTO user_info (username, password, real_name, role, status, phone) " +
+            "VALUES (#{username}, #{password}, #{realName}, #{role}, #{status}, #{phone})")
+    @Options(useGeneratedKeys = true, keyProperty = "id")
+    int insert(UserInfo user);
 }
