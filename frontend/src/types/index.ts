@@ -55,6 +55,13 @@ export interface FundOrder {
   updateTime: string
 }
 
+// 创建订单请求 com.fundops.order.dto.CreateOrderRequest
+export interface CreateOrderRequest {
+  fundId: number
+  amount: number
+  idempotencyKey: string
+}
+
 // Actuator /actuator/health 结构（仅取用到的字段）
 export interface HealthComponent {
   status: string

@@ -36,7 +36,7 @@ const routes: RouteRecordRaw[] = [
       {
         path: 'orders',
         name: 'Orders',
-        component: () => import('@/views/placeholder/index.vue'),
+        component: () => import('@/views/order/index.vue'),
         meta: { title: '申购订单', icon: 'ShoppingCart' }
       },
       {
