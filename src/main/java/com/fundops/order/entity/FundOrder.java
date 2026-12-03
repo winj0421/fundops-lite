@@ -21,6 +21,9 @@ public class FundOrder {
 
     private OrderStatus status;
 
+    // 补偿任务重发消息的次数（达到上限仍为 PENDING 则置为 FAILED）
+    private Integer compensateCount;
+
     private String idempotencyKey;
 
     private LocalDateTime createTime;

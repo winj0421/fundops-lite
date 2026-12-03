@@ -38,4 +38,22 @@ public interface OrderMapper {
 
     @Update("UPDATE fund_order SET status = #{status} WHERE order_no = #{orderNo} AND status = #{expectedStatus}")
     int updateStatus(@Param("orderNo") String orderNo, @Param("expectedStatus") String expectedStatus, @Param("status") String status);
+
+    // 找出长时间停留在 PENDING 的订单（update_time 超过指定分钟数未变化）
+    @Select("""
+        SELECT * FROM fund_order
+        WHERE status = 'PENDING'
+          AND update_time < DATE_SUB(NOW(), INTERVAL #{minutes} MINUTE)
+        ORDER BY update_time
+        LIMIT #{limit}
+        """)
+    List<FundOrder> selectStalePendingOrders(@Param("minutes") int minutes, @Param("limit") int limit);
+
+    // 补偿重发次数 +1（同时会刷新 update_time，下一轮扫描至少间隔指定分钟数）
+    @Update("UPDATE fund_order SET compensate_count = compensate_count + 1 WHERE order_no = #{orderNo}")
+    int incrementCompensateCount(@Param("orderNo") String orderNo);
+
+    // 补偿次数耗尽仍为 PENDING，置为 FAILED（乐观条件：仅 PENDING 可变更）
+    @Update("UPDATE fund_order SET status = 'FAILED' WHERE order_no = #{orderNo} AND status = 'PENDING'")
+    int markFailedIfPending(@Param("orderNo") String orderNo);
 }

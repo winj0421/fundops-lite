@@ -84,6 +84,7 @@
 | fund_id | BIGINT UNSIGNED | 否 | 无 | 基金ID，外键关联 fund_info |
 | amount | DECIMAL(12,2) | 否 | 无 | 申购金额 |
 | status | VARCHAR(16) | 否 | PENDING | 订单状态：PENDING/PROCESSING/SUCCESS/FAILED/CANCELLED |
+| compensate_count | INT | 否 | 0 | 补偿任务重发消息的次数，达到 3 次仍为 PENDING 则置为 FAILED |
 | idempotency_key | VARCHAR(64) | 否 | 无 | 幂等键，客户端生成 |
 | create_time | DATETIME | 否 | CURRENT_TIMESTAMP | 创建时间 |
 | update_time | DATETIME | 否 | CURRENT_TIMESTAMP | 更新时间（自动更新） |
@@ -114,3 +115,39 @@
 - **金额精度**：使用 DECIMAL(12,2) 而非 FLOAT/DOUBLE，避免浮点精度丢失
 - **状态机**：PENDING → PROCESSING → SUCCESS/FAILED，CANCELLED 可从 PENDING 进入，终态不可逆
 - **订单号生成**：时间戳（yyyyMMddHHmmss）+ 6位随机数，保证可读性和唯一性
+- **订单补偿**：`compensate_count` 记录定时任务重新投递事件的次数，配合 `update_time` 控制补偿间隔
+
+## 5. order_event_dead_letter 订单事件死信表
+
+### 5.1 表用途
+
+存储重试耗尽后仍处理失败的订单事件，供人工排查或后续补偿处理。
+
+### 5.2 字段设计
+
+| 字段名 | 数据类型 | 是否允许为空 | 默认值 | 说明 |
+|---|---|---|---|---|
+| id | BIGINT UNSIGNED | 否 | 自增 | 主键 |
+| order_no | VARCHAR(32) | 否 | 无 | 业务订单号 |
+| user_id | BIGINT UNSIGNED | 否 | 无 | 用户ID |
+| fund_id | BIGINT UNSIGNED | 否 | 无 | 基金ID |
+| amount | DECIMAL(12,2) | 否 | 无 | 申购金额 |
+| retry_count | INT | 否 | 0 | 进入死信前的重试次数 |
+| error_message | VARCHAR(255) | 是 | NULL | 失败原因 |
+| status | VARCHAR(16) | 否 | UNHANDLED | 处理状态：UNHANDLED/HANDLED |
+| create_time | DATETIME | 否 | CURRENT_TIMESTAMP | 创建时间 |
+| update_time | DATETIME | 否 | CURRENT_TIMESTAMP | 更新时间（自动更新） |
+
+### 5.3 索引设计
+
+| 索引名称 | 索引类型 | 索引字段 | 说明 |
+|---|---|---|---|
+| PRIMARY | 主键索引 | id | 主键 |
+| idx_dlq_order_no | 普通索引 | order_no | 按订单号排查 |
+| idx_dlq_status | 普通索引 | status | 按处理状态筛选 |
+
+### 5.4 设计要点
+
+- 死信消息由 `OrderDlqConsumer` 写入，落库失败时仅记录日志并 ACK，避免消息反复投递
+- `status` 默认 `UNHANDLED`，预留人工处理标记为 `HANDLED` 的能力
+- 落库表不设外键，避免死信订单对应的用户/基金被清理后无法写入
