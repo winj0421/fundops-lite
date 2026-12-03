@@ -43,8 +43,8 @@ const routes: RouteRecordRaw[] = [
       {
         path: 'monitor',
         name: 'Monitor',
-        component: () => import('@/views/placeholder/index.vue'),
-        meta: { title: '系统监控', icon: 'Monitor' }
+        component: () => import('@/views/monitor/index.vue'),
+        meta: { title: '系统监控', icon: 'Monitor', roles: ['ADMIN'] }
       },
       {
         path: 'logs',

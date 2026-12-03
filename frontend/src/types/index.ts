@@ -74,6 +74,30 @@ export interface UserInfo {
   createTime: string
 }
 
+// 监控状态：UP 正常 / DOWN 异常 / UNKNOWN 无法确认 / UNAVAILABLE 服务不可访问或未配置
+export type MonitorStatus = 'UP' | 'DOWN' | 'UNKNOWN' | 'UNAVAILABLE'
+
+// 外部服务探测结果（Prometheus / Grafana）
+export interface ServiceProbe {
+  status: MonitorStatus
+  detail: string
+}
+
+// 核心运行指标：null 表示数据源无该项数据，不伪造为 0
+export interface MonitorMetrics {
+  heapUsed: number | null // 字节，瞬时值
+  heapMax: number | null // 字节，瞬时值
+  heapUsage: number | null // 0~1，瞬时值
+  threads: number | null // 个，瞬时值
+  gcCount: number | null // 次，进程启动以来累计
+  gcTimeMs: number | null // 毫秒，进程启动以来累计
+  processCpuUsage: number | null // 0~1，瞬时值
+  uptimeSeconds: number | null // 秒，进程启动以来累计
+  httpTotal: number | null // 次，进程启动以来累计
+  httpErrors: number | null // 次（4xx/5xx），进程启动以来累计
+  httpAvgMs: number | null // 毫秒，累计平均值
+}
+
 // Actuator /actuator/health 结构（仅取用到的字段）
 export interface HealthComponent {
   status: string

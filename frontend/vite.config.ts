@@ -25,6 +25,17 @@ export default defineConfig({
       '/actuator': {
         target: BACKEND,
         changeOrigin: true
+      },
+      // 外部监控服务状态探测（仅开发环境代理，不携带凭据）
+      '/prometheus': {
+        target: 'http://localhost:9090',
+        changeOrigin: true,
+        rewrite: (path) => path.replace(/^\/prometheus/, '')
+      },
+      '/grafana': {
+        target: 'http://localhost:3000',
+        changeOrigin: true,
+        rewrite: (path) => path.replace(/^\/grafana/, '')
       }
     }
   }
