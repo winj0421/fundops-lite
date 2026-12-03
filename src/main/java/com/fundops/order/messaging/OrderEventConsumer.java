@@ -1,5 +1,6 @@
 package com.fundops.order.messaging;
 
+import com.fundops.common.metrics.MetricsService;
 import com.fundops.order.enums.OrderStatus;
 import com.fundops.order.event.OrderCreatedEvent;
 import com.fundops.order.service.OrderService;
@@ -32,13 +33,16 @@ public class OrderEventConsumer {
     private final OrderService orderService;
     private final StringRedisTemplate stringRedisTemplate;
     private final RabbitTemplate rabbitTemplate;
+    private final MetricsService metricsService;
 
     public OrderEventConsumer(OrderService orderService,
                               StringRedisTemplate stringRedisTemplate,
-                              RabbitTemplate rabbitTemplate) {
+                              RabbitTemplate rabbitTemplate,
+                              MetricsService metricsService) {
         this.orderService = orderService;
         this.stringRedisTemplate = stringRedisTemplate;
         this.rabbitTemplate = rabbitTemplate;
+        this.metricsService = metricsService;
     }
 
     @RabbitListener(queues = RabbitConfig.ORDER_PROCESS_QUEUE, ackMode = "MANUAL")
@@ -70,9 +74,11 @@ public class OrderEventConsumer {
 
             // 3. 处理成功，手动 ACK
             channel.basicAck(deliveryTag, false);
+            metricsService.recordMqConsumed();
             log.info("订单事件处理完成: orderNo={}", orderNo);
 
         } catch (Exception e) {
+            metricsService.recordMqConsumeFailed();
             log.error("订单事件处理失败: orderNo={}, retry={}, error={}", orderNo, currentRetry, e.getMessage());
 
             // 业务失败时删除消费幂等键，允许重试时重新处理
@@ -101,6 +107,7 @@ public class OrderEventConsumer {
             } else {
                 // 超过最大重试次数：拒绝并不重新入队，进入死信队列
                 channel.basicNack(deliveryTag, false, false);
+                metricsService.recordMqDlq();
                 log.error("订单事件进入死信队列: orderNo={}, 已重试 {} 次", orderNo, MAX_RETRY);
             }
         }

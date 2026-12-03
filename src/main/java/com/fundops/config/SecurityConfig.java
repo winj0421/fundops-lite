@@ -81,9 +81,10 @@ public class SecurityConfig {
                 .accessDeniedHandler(accessDeniedHandler())              // 无权限 → 403
             )
             .authorizeHttpRequests(auth -> auth
-                // 完全公开：登录 + 健康检查 + OPTIONS 预检
+                // 完全公开：登录 + 健康检查 + OPTIONS 预检 + Prometheus 指标
                 .requestMatchers("/api/auth/login").permitAll()
                 .requestMatchers("/actuator/health").permitAll()
+                .requestMatchers("/actuator/prometheus").permitAll()
                 .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
 
                 // USER 专属（含 ADMIN，ADMIN 继承 USER 权限）

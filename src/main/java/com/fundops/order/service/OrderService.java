@@ -3,6 +3,7 @@ package com.fundops.order.service;
 import com.fundops.common.PageResult;
 import com.fundops.common.NotFoundException;
 import com.fundops.common.TooManyRequestsException;
+import com.fundops.common.metrics.MetricsService;
 import com.fundops.fund.entity.FundInfo;
 import com.fundops.fund.mapper.FundMapper;
 import com.fundops.order.entity.FundOrder;
@@ -54,6 +55,7 @@ public class OrderService {
     private final RedisLockService redisLockService;
     private final RateLimitService rateLimitService;
     private final OrderEventProducer orderEventProducer;
+    private final MetricsService metricsService;
 
     public OrderService(OrderMapper orderMapper,
                         FundMapper fundMapper,
@@ -61,7 +63,8 @@ public class OrderService {
                         StringRedisTemplate stringRedisTemplate,
                         RedisLockService redisLockService,
                         RateLimitService rateLimitService,
-                        OrderEventProducer orderEventProducer) {
+                        OrderEventProducer orderEventProducer,
+                        MetricsService metricsService) {
         this.orderMapper = orderMapper;
         this.fundMapper = fundMapper;
         this.userMapper = userMapper;
@@ -69,15 +72,19 @@ public class OrderService {
         this.redisLockService = redisLockService;
         this.rateLimitService = rateLimitService;
         this.orderEventProducer = orderEventProducer;
+        this.metricsService = metricsService;
     }
 
     // 创建申购订单
     // READ COMMITTED：冲突恢复路径需要读到并发事务已提交的数据
     @Transactional(isolation = Isolation.READ_COMMITTED)
     public FundOrder createOrder(Long userId, Long fundId, BigDecimal amount, String idempotencyKey) {
+        metricsService.recordOrderCreated();
+
         // 0. 限流：同一用户每分钟最多 10 单
         if (!rateLimitService.tryAcquire(ORDER_RATE_KEY_PREFIX + userId,
                 RATE_LIMIT_PER_MINUTE, RATE_WINDOW)) {
+            metricsService.recordOrderFailed();
             throw new TooManyRequestsException("下单过于频繁，请稍后再试");
         }
 
@@ -124,27 +131,27 @@ public class OrderService {
         // 校验用户（含停用检查）
         UserInfo user = userMapper.selectById(userId);
         if (user == null) {
-            throw new IllegalArgumentException("用户不存在");
+            throw validationFailure("用户不存在");
         }
         if (user.getStatus() != 1) {
-            throw new IllegalArgumentException("账号已停用");
+            throw validationFailure("账号已停用");
         }
 
         // 校验基金（含开放检查）
         FundInfo fund = fundMapper.selectById(fundId);
         if (fund == null) {
-            throw new IllegalArgumentException("基金不存在");
+            throw validationFailure("基金不存在");
         }
         if (fund.getStatus() != 1) {
-            throw new IllegalArgumentException("基金未开放申购");
+            throw validationFailure("基金未开放申购");
         }
 
         // 校验金额
         if (amount == null || amount.compareTo(BigDecimal.ZERO) <= 0) {
-            throw new IllegalArgumentException("申购金额必须大于0");
+            throw validationFailure("申购金额必须大于0");
         }
         if (amount.compareTo(new BigDecimal("1000000")) > 0) {
-            throw new IllegalArgumentException("单笔申购金额不能超过100万");
+            throw validationFailure("单笔申购金额不能超过100万");
         }
 
         String orderNo = generateOrderNo();
@@ -161,6 +168,7 @@ public class OrderService {
             // insert 后回填 createTime / updateTime（DB DEFAULT 值）
             order = orderMapper.selectByOrderNo(orderNo);
             cacheOrderNo(userId, idempotencyKey, orderNo);
+            metricsService.recordOrderSuccess();
             log.info("订单创建成功: orderNo={}, userId={}, fundId={}, amount={}",
                     orderNo, userId, fundId, amount);
 
@@ -182,6 +190,12 @@ public class OrderService {
         }
 
         return order;
+    }
+
+    // 业务校验失败：计入失败指标后抛出 400
+    private IllegalArgumentException validationFailure(String message) {
+        metricsService.recordOrderFailed();
+        return new IllegalArgumentException(message);
     }
 
     // 发布订单创建事件到 RabbitMQ（在事务提交后发送，避免消费者查询时订单尚未落库）

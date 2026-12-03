@@ -1,5 +1,6 @@
 package com.fundops.fund.service;
 
+import com.fundops.common.metrics.MetricsService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.data.redis.core.RedisTemplate;
@@ -28,31 +29,38 @@ public class CacheService {
     private static final long UNAVAILABLE_COOLDOWN_MILLIS = 5_000L;
 
     private final RedisTemplate<String, Object> redisTemplate;
+    private final MetricsService metricsService;
 
     // 值为 0 表示当前可用；大于 0 表示在该时间戳之前直接降级
     private final AtomicLong unavailableUntil = new AtomicLong(0);
 
-    public CacheService(RedisTemplate<String, Object> redisTemplate) {
+    public CacheService(RedisTemplate<String, Object> redisTemplate, MetricsService metricsService) {
         this.redisTemplate = redisTemplate;
+        this.metricsService = metricsService;
     }
 
     // 读取缓存，区分 命中 / 空值命中 / 未命中；Redis 异常时按未命中处理，降级查数据库
     public CacheResult get(String key) {
         if (!isRedisAvailable()) {
+            metricsService.recordCacheMiss();
             return CacheResult.miss();
         }
         try {
             Object value = redisTemplate.opsForValue().get(key);
 
             if (value == null) {
+                metricsService.recordCacheMiss();
                 return CacheResult.miss();
             }
             if (NULL_VALUE.equals(value)) {
+                metricsService.recordCacheHit();
                 return CacheResult.nullHit();
             }
+            metricsService.recordCacheHit();
             return CacheResult.hit(value);
         } catch (Exception e) {
             markUnavailable(e);
+            metricsService.recordCacheMiss();
             return CacheResult.miss();
         }
     }
