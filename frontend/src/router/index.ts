@@ -24,7 +24,7 @@ const routes: RouteRecordRaw[] = [
       {
         path: 'funds',
         name: 'Funds',
-        component: () => import('@/views/placeholder/index.vue'),
+        component: () => import('@/views/fund/index.vue'),
         meta: { title: '基金管理', icon: 'TrendCharts' }
       },
       {
