@@ -1,4 +1,5 @@
 import { createRouter, createWebHashHistory, type RouteRecordRaw } from 'vue-router'
+import { ElMessage } from 'element-plus'
 import { useAuthStore } from '@/stores/auth'
 import Layout from '@/layout/index.vue'
 
@@ -30,8 +31,8 @@ const routes: RouteRecordRaw[] = [
       {
         path: 'users',
         name: 'Users',
-        component: () => import('@/views/placeholder/index.vue'),
-        meta: { title: '用户管理', icon: 'User' }
+        component: () => import('@/views/user/index.vue'),
+        meta: { title: '用户管理', icon: 'User', roles: ['ADMIN'] }
       },
       {
         path: 'orders',
@@ -77,6 +78,12 @@ router.beforeEach((to) => {
   // 受保护页面：未登录拦截到登录页，并记录来源
   if (!authStore.isLoggedIn) {
     return { path: '/login', query: { redirect: to.fullPath } }
+  }
+  // 角色守卫：仅前端体验层拦截，真正的安全边界在后端接口鉴权
+  const roles = to.meta.roles as string[] | undefined
+  if (roles && roles.length > 0 && !roles.includes(authStore.role)) {
+    ElMessage.warning('无权限访问该页面')
+    return '/dashboard'
   }
   return true
 })

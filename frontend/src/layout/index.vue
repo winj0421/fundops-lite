@@ -72,12 +72,17 @@ const authStore = useAuthStore()
 
 const activeMenu = computed(() => route.path)
 
-// 从路由表生成菜单（取 layout 的 children）
+// 从路由表生成菜单（取 layout 的 children），并按当前角色过滤
 const menuList = computed(() => {
   const layout = router.options.routes.find((r) => r.path === '/')
   const children = layout?.children || []
   return children
     .filter((c) => c.meta?.title)
+    .filter((c) => {
+      const roles = c.meta?.roles as string[] | undefined
+      if (!roles || roles.length === 0) return true
+      return roles.includes(authStore.role)
+    })
     .map((c) => ({
       path: `/${c.path}`,
       title: c.meta?.title as string,

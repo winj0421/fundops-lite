@@ -12,7 +12,11 @@
         </div>
       </div>
       <div class="capability-tip">
-        列表为当前登录用户的订单（GET /api/orders）；后端暂未提供按订单状态筛选的接口。
+        {{
+          isAdmin
+            ? '管理员视图：展示全部用户订单（GET /api/orders）；后端暂未提供按订单状态筛选的接口。'
+            : '列表为当前登录用户的订单（GET /api/orders）；后端暂未提供按订单状态筛选的接口。'
+        }}
       </div>
     </el-card>
 
@@ -39,8 +43,9 @@
           @row-click="handleRowClick"
         >
           <el-table-column prop="orderNo" label="订单号" min-width="190" show-overflow-tooltip />
+          <el-table-column v-if="isAdmin" prop="userId" label="用户 ID" width="100" />
           <el-table-column label="基金" min-width="190" show-overflow-tooltip>
-            <template #default="{ row }">{{ fundLabel(row.fundId) }}</template>
+            <template #default="{ row }">{{ fundText(row) }}</template>
           </el-table-column>
           <el-table-column label="申购金额" width="120" align="right">
             <template #default="{ row }">¥{{ Number(row.amount).toFixed(2) }}</template>
@@ -150,7 +155,7 @@
             <el-descriptions-item label="订单 ID">{{ detail.id }}</el-descriptions-item>
             <el-descriptions-item label="用户 ID">{{ detail.userId }}</el-descriptions-item>
             <el-descriptions-item label="基金">
-              {{ fundLabel(detail.fundId) }}（ID {{ detail.fundId }}）
+              {{ fundText(detail) }}（ID {{ detail.fundId }}）
             </el-descriptions-item>
             <el-descriptions-item label="申购金额">
               ¥{{ Number(detail.amount).toFixed(2) }}
@@ -160,10 +165,6 @@
                 {{ statusText(detail.status) }}
               </el-tag>
             </el-descriptions-item>
-            <el-descriptions-item label="幂等键">
-              <span class="mono">{{ detail.idempotencyKey }}</span>
-            </el-descriptions-item>
-            <el-descriptions-item label="补偿次数">{{ detail.compensateCount ?? 0 }}</el-descriptions-item>
             <el-descriptions-item label="创建时间">{{ formatTime(detail.createTime) }}</el-descriptions-item>
             <el-descriptions-item label="更新时间">{{ formatTime(detail.updateTime) }}</el-descriptions-item>
           </el-descriptions>
@@ -183,7 +184,11 @@ import { computed, onMounted, ref } from 'vue'
 import { ElMessage, ElNotification } from 'element-plus'
 import { getAllFunds } from '@/api/fund'
 import { createOrder, getMyOrders, getOrderByNo } from '@/api/order'
+import { useAuthStore } from '@/stores/auth'
 import type { FundInfo, FundOrder } from '@/types'
+
+const authStore = useAuthStore()
+const isAdmin = computed(() => authStore.role === 'ADMIN')
 
 const loading = ref(false)
 const listError = ref(false)
@@ -246,6 +251,14 @@ function formatTime(t?: string): string {
 function fundLabel(fundId: number): string {
   const f = fundMap.value.get(fundId)
   return f ? `${f.fundCode} ${f.fundName}` : `基金 #${fundId}`
+}
+
+// 优先使用后端 DTO 返回的真实基金代码/名称，缺失时回退到本地基金映射
+function fundText(order: FundOrder): string {
+  if (order.fundCode || order.fundName) {
+    return `${order.fundCode || ''} ${order.fundName || ''}`.trim()
+  }
+  return fundLabel(order.fundId)
 }
 
 async function loadFunds() {
@@ -487,10 +500,6 @@ onMounted(() => {
 }
 .detail-body {
   min-height: 120px;
-}
-.mono {
-  font-family: Consolas, Monaco, monospace;
-  font-size: 12px;
 }
 .detail-actions {
   margin-top: 16px;
