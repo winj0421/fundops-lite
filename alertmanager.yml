@@ -1,0 +1,35 @@
+# Alertmanager 配置 — FundOps Lite 本地开发
+# 仅本地开发使用，不包含真实通知凭据
+global:
+  resolve_timeout: 1m
+  smtp_smarthost: 'localhost:25'
+  smtp_from: 'alertmanager@fundops.local'
+
+route:
+  group_by: ['alertname', 'component']
+  group_wait: 10s
+  group_interval: 30s
+  repeat_interval: 5m
+  receiver: 'webhook-receiver'
+  routes:
+    - matchers:
+        - severity = critical
+      receiver: 'webhook-receiver'
+      group_wait: 5s
+    - matchers:
+        - severity = warning
+      receiver: 'webhook-receiver'
+
+receivers:
+  - name: 'webhook-receiver'
+    webhook_configs:
+      # 本地 Node.js 接收端，仅用于验证告警链路，不发送真实通知
+      - url: 'http://host.docker.internal:9091/webhook'
+        send_resolved: true
+
+inhibit_rules:
+  - source_matchers:
+      - severity = critical
+    target_matchers:
+      - severity = warning
+    equal: ['alertname', 'instance']

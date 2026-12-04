@@ -1,0 +1,76 @@
+# FundOps Lite Prometheus 告警规则
+# 所有 PromQL 均基于实际采集到的指标与标签验证
+groups:
+  - name: fundops-lite
+    interval: 15s
+    rules:
+      # 1. 应用不可用
+      - alert: FundOpsApplicationDown
+        expr: up{application="fundops-lite"} == 0
+        for: 1m
+        labels:
+          severity: critical
+          component: application
+        annotations:
+          summary: "FundOps Lite 应用不可用"
+          description: "Prometheus 连续 1 分钟无法抓取 fundops-lite ({{ $labels.instance }})，应用可能已崩溃或网络中断。"
+          runbook: "检查后端进程是否存活；查看 logs/fundops-lite.log 最近的异常堆栈；docker/进程重启应用。"
+
+      # 2. HTTP 5xx 错误率过高
+      # 分母加请求量门槛，避免冷启动或低流量时 1 个 5xx 就触发
+      - alert: Http5xxErrorRateHigh
+        expr: |
+          (
+            sum(rate(http_server_requests_seconds_count{application="fundops-lite",outcome="SERVER_ERROR"}[5m]))
+            /
+            sum(rate(http_server_requests_seconds_count{application="fundops-lite"}[5m]))
+          ) > 0.05
+          and
+          sum(rate(http_server_requests_seconds_count{application="fundops-lite"}[5m])) > 0.05
+        for: 2m
+        labels:
+          severity: warning
+          component: http
+        annotations:
+          summary: "HTTP 5xx 错误率过高"
+          description: "最近 5 分钟 5xx 错误率 {{ $value | humanizePercentage }}，超过 5% 阈值且请求量充足。"
+          runbook: "用响应 X-Trace-Id 检索 logs/fundops-lite.log 定位异常请求；检查 GlobalExceptionHandler 堆栈。"
+
+      # 3. HTTP P95 延迟过高
+      # histogram_quantile 基于真实 bucket 数据
+      - alert: HttpP95LatencyHigh
+        expr: |
+          histogram_quantile(
+            0.95,
+            sum by (le) (rate(http_server_requests_seconds_bucket{application="fundops-lite"}[5m]))
+          ) > 0.5
+        for: 3m
+        labels:
+          severity: warning
+          component: http
+        annotations:
+          summary: "HTTP P95 延迟过高"
+          description: "最近 5 分钟 HTTP P95 延迟 {{ $value }}s，超过 500ms 阈值。"
+          runbook: "用 X-Trace-Id 关联慢请求日志；检查数据库/Redis/RabbitMQ 响应时间。"
+
+      # 4. JVM Heap 使用率过高
+      - alert: JvmHeapUsageHigh
+        expr: |
+          (
+            sum(jvm_memory_used_bytes{application="fundops-lite",area="heap"})
+            /
+            clamp_min(sum(jvm_memory_max_bytes{application="fundops-lite",area="heap"}), 1)
+          ) > 0.9
+        for: 3m
+        labels:
+          severity: warning
+          component: jvm
+        annotations:
+          summary: "JVM Heap 使用率过高"
+          description: "JVM Heap 使用率 {{ $value | humanizePercentage }}，超过 90% 阈值，可能存在内存泄漏。"
+          runbook: "检查 jmap -histo 或 jcmd GC.heap_info；查看是否有大对象未释放；考虑 dump heap 分析。"
+
+      # 5. Redis 不可用 —— 暂未实现
+      # 原因：当前无 Redis Exporter，Spring Boot Actuator health 不暴露组件级 Prometheus 指标，
+      # 仅 lettuce 客户端命令级指标无法代表 Redis 服务健康。
+      # 如需该告警，需部署 Redis Exporter 并采集 redis_up 指标。
