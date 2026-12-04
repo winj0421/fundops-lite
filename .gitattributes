@@ -1,2 +1,11 @@
 /mvnw text eol=lf
 *.cmd text eol=crlf
+
+# GitHub linguist: 排除构建产物和 IDE 文件，避免语言统计失真
+target/** linguist-vendored
+frontend/dist/** linguist-generated
+.idea/** linguist-vendored
+*.iml linguist-vendored
+*.class linguist-vendored
+mvnw linguist-vendored
+mvnw.cmd linguist-vendored
