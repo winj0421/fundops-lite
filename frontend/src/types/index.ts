@@ -187,3 +187,34 @@ export interface HealthInfo {
     [key: string]: HealthComponent | undefined
   }
 }
+
+// Part 3C C3：告警中心
+
+/** Alertmanager 当前告警（后端 normalizeAlert 后的结构，保留 Alertmanager 原始 state 值） */
+export interface AlertItem {
+  alertname: string
+  severity: string
+  component: string
+  /** Alertmanager 原始值: active / suppressed / unprocessed，不冒充 Prometheus 的 firing/pending */
+  status: string
+  startsAt: string
+  summary: string
+  description: string
+  fingerprint: string
+  /** Alertmanager 原始 labels 透传 */
+  labels: Record<string, string>
+}
+
+/** Prometheus 已加载的告警规则（后端从 /api/v1/rules 实时读取） */
+export interface AlertRule {
+  name: string
+  /** Prometheus 原始值: ok / firing / pending */
+  state: string
+  severity: string
+  component: string
+  expr: string
+  /** 单位秒 */
+  for: number
+  summary: string
+  description: string
+}

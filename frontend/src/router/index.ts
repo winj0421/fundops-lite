@@ -47,6 +47,12 @@ const routes: RouteRecordRaw[] = [
         meta: { title: '系统监控', icon: 'Monitor', roles: ['ADMIN'] }
       },
       {
+        path: 'alerts',
+        name: 'Alerts',
+        component: () => import('@/views/alerts/index.vue'),
+        meta: { title: '告警中心', icon: 'Bell', roles: ['ADMIN'] }
+      },
+      {
         path: 'logs',
         name: 'Logs',
         component: () => import('@/views/placeholder/index.vue'),

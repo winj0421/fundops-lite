@@ -1,6 +1,8 @@
 import axios from 'axios'
 import request from './request'
 import type {
+  AlertItem,
+  AlertRule,
   ChartPoint,
   ChartSeries,
   HealthInfo,
@@ -308,4 +310,17 @@ export async function fetchRedisSeries(range: MonitorRange) {
 
 export async function fetchRabbitQueue(): Promise<RabbitMonitorData> {
   return request.get('/api/admin/monitor/rabbitmq') as unknown as RabbitMonitorData
+}
+
+// ================================================================
+// Part 3C C3：告警中心 API（两个只读接口，ADMIN 专属）
+// 不直接访问 Alertmanager / Prometheus，统一走后端代理
+// ================================================================
+
+export async function fetchAlerts(): Promise<AlertItem[]> {
+  return request.get('/api/admin/monitor/alerts') as unknown as AlertItem[]
+}
+
+export async function fetchAlertRules(): Promise<AlertRule[]> {
+  return request.get('/api/admin/monitor/alerts/rules') as unknown as AlertRule[]
 }
