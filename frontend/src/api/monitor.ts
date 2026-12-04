@@ -1,6 +1,16 @@
 import axios from 'axios'
 import request from './request'
-import type { HealthInfo, MonitorMetrics, ServiceProbe } from '@/types'
+import type {
+  ChartPoint,
+  ChartSeries,
+  HealthInfo,
+  MonitorMetrics,
+  MonitorPolicy,
+  MonitorRange,
+  PromMatrixSample,
+  RabbitMonitorData,
+  ServiceProbe
+} from '@/types'
 
 // 外部监控入口：地址来自环境变量或本地默认值，不包含任何用户名/密码/Token
 const env = import.meta.env as Record<string, string | undefined>
@@ -188,4 +198,114 @@ export function parsePrometheusMetrics(text: string): MonitorMetrics {
         ? (httpDuration / httpTotal) * 1000
         : null
   }
+}
+
+// ================================================================
+// Part 3B：ADMIN 受控时间序列接口（走 Spring Boot 后端代理 Prometheus）
+// 这些接口都带 JWT，无需前端直连 Prometheus
+// ================================================================
+
+/** 把后端返回的 Prometheus matrix result 扁平成 { seriesKey: [[timeMs, value]...] } */
+export function flattenMatrix(
+  data: unknown
+): Record<string, ChartPoint[]> {
+  const out: Record<string, ChartPoint[]> = {}
+  if (!data || typeof data !== 'object') return out
+  const result = (data as { result?: PromMatrixSample[] }).result
+  if (!Array.isArray(result)) return out
+  for (const series of result) {
+    const name = labelFallback(series.metric)
+    const pts: ChartPoint[] = []
+    for (const pt of series.values || []) {
+      const timeMs = Math.floor(Number(pt[0]) * 1000)
+      const v = Number(pt[1])
+      if (!Number.isFinite(v)) pts.push([timeMs, null])
+      else pts.push([timeMs, v])
+    }
+    out[name] = pts
+  }
+  return out
+}
+
+function labelFallback(metric: Record<string, string>): string {
+  if (metric.uri) return metric.uri
+  if (metric.db_operation) return metric.db_operation
+  if (metric.outcome) return metric.outcome
+  if (metric.method && metric.status) return `${metric.method} ${metric.status}`
+  const label = metric.application || metric.name || 'series'
+  return label
+}
+
+/** 把多个扁平化矩阵合并成 ECharts series（共享时间轴） */
+export function toEChartsSeries(
+  flat: Record<string, ChartPoint[]>,
+  nameHint?: (key: string) => string
+): ChartSeries[] {
+  return Object.entries(flat).map(([key, pts]) => ({
+    name: nameHint ? nameHint(key) : key,
+    data: pts
+  }))
+}
+
+/**
+ * 把 Prometheus step-based 时间序列对齐到统一时间轴，
+ * 并对缺失的 step 补 null（避免前端直接连线穿越 gap）。
+ */
+export function alignOnCommonAxis(
+  flat: Record<string, ChartPoint[]>
+): ChartSeries[] {
+  // 收集所有时间点，取并集
+  const allTimes = new Set<number>()
+  for (const pts of Object.values(flat)) {
+    for (const p of pts) allTimes.add(p[0])
+  }
+  const sortedTimes = Array.from(allTimes).sort((a, b) => a - b)
+  if (sortedTimes.length === 0) return []
+
+  return Object.entries(flat).map(([key, pts]) => {
+    const map = new Map<number, number | null>(pts.map((p) => [p[0], p[1]]))
+    const aligned: ChartPoint[] = sortedTimes.map((t) => [t, map.get(t) ?? null])
+    return { name: key, data: aligned }
+  })
+}
+
+// ---------- API callers ----------
+
+export async function fetchMonitorPolicy(): Promise<MonitorPolicy> {
+  return request.get('/api/admin/monitor/policy') as unknown as MonitorPolicy
+}
+
+async function fetchSeriesBody(range: MonitorRange, endpoint: string) {
+  return (await request.get(endpoint, {
+    params: { range }
+  })) as unknown as Record<string, unknown>
+}
+
+async function transformSeries(
+  range: MonitorRange,
+  endpoint: string
+): Promise<Record<string, ChartSeries[]>> {
+  const body = await fetchSeriesBody(range, endpoint)
+  const out: Record<string, ChartSeries[]> = {}
+  for (const key of Object.keys(body)) {
+    if (key === 'range' || key === 'generatedAt') continue
+    out[key] = toEChartsSeries(flattenMatrix(body[key]))
+  }
+  return out
+}
+
+export async function fetchHttpSeries(range: MonitorRange) {
+  return transformSeries(range, '/api/admin/monitor/http')
+}
+
+export async function fetchJvmSeries(range: MonitorRange) {
+  return transformSeries(range, '/api/admin/monitor/jvm')
+}
+
+export async function fetchRedisSeries(range: MonitorRange) {
+  return transformSeries(range, '/api/admin/monitor/redis')
+}
+
+export async function fetchRabbitQueue(): Promise<RabbitMonitorData> {
+  return request.get('/api/admin/monitor/rabbitmq') as unknown as RabbitMonitorData
 }

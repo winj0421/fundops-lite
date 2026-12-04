@@ -83,6 +83,79 @@ export interface ServiceProbe {
   detail: string
 }
 
+// 后端 /api/admin/monitor/* 返回的时间序列原始结构（Prometheus 兼容）
+export interface PromMatrixSample {
+  metric: Record<string, string>
+  values: Array<[number, string]> // [epochSec, "string number"]
+}
+
+export interface PromMatrix {
+  resultType: 'matrix'
+  result: PromMatrixSample[]
+}
+
+// 时间序列点：前端 ECharts 消费格式 [time_ms, value]
+export type ChartPoint = [number, number | null]
+
+// 单条时间序列
+export interface ChartSeries {
+  name: string
+  data: ChartPoint[]
+}
+
+// 图表区块（一个区块可含多个系列）
+export interface ChartBlock {
+  title: string
+  unit: string
+  hint: string
+  series: ChartSeries[]
+}
+
+// 可选时间窗口
+export type MonitorRange = '15m' | '1h' | '6h'
+
+// 队列级 RabbitMQ 数据（来自 Management API）
+export interface RabbitQueue {
+  name: string
+  vhost: string
+  state: string
+  durable: boolean
+  consumers: number
+  messages_ready: number
+  messages_unacknowledged: number
+  messages: number
+  memory_bytes: number
+  message_stats?: {
+    ack?: number
+    deliver?: number
+    publish?: number
+  }
+}
+
+// 后端 /api/admin/monitor/rabbitmq 响应
+export interface RabbitMonitorData {
+  generatedAt: string
+  queues: RabbitQueue[]
+  amqp_connections?: unknown
+}
+
+// 后端 capability 响应
+export interface MonitorPolicy {
+  rangeOptions: MonitorRange[]
+  prometheusUrl: string
+  httpHistogramEnabled: boolean
+  redis: {
+    infoMetricsAvailable: boolean
+    lettuceAvailable: boolean
+    businessCacheHitMissAvailable: boolean
+  }
+  rabbitmq: {
+    amqpCountersAvailable: boolean
+    queueReadyUnackAvailable: boolean
+  }
+  generatedAt: string
+}
+
 // 核心运行指标：null 表示数据源无该项数据，不伪造为 0
 export interface MonitorMetrics {
   heapUsed: number | null // 字节，瞬时值

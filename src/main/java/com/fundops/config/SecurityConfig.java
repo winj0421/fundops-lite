@@ -94,6 +94,9 @@ public class SecurityConfig {
                 // 用户管理：仅 ADMIN（USER 调用返回 403）
                 .requestMatchers("/api/users/**").hasRole("ADMIN")
 
+                // 监控详细查询：仅 ADMIN
+                .requestMatchers("/api/admin/monitor/**").hasRole("ADMIN")
+
                 // 其他所有接口 —— 登录即可访问
                 .anyRequest().authenticated()
             )
