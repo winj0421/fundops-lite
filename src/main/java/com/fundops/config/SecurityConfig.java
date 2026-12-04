@@ -72,6 +72,8 @@ public class SecurityConfig {
                 config.addAllowedHeader("*");
                 config.addAllowedMethod("*");
                 config.setAllowCredentials(true);
+                // 暴露 X-Trace-Id 响应头，跨域部署时前端才能读取
+                config.addExposedHeader("X-Trace-Id");
                 return config;
             }))
             .csrf(csrf -> csrf.disable())

@@ -1,10 +1,12 @@
 package com.fundops.order.messaging;
 
+import com.fundops.common.trace.TraceIdFilter;
 import com.fundops.order.entity.OrderEventDeadLetter;
 import com.fundops.order.event.OrderCreatedEvent;
 import com.fundops.order.mapper.OrderEventDeadLetterMapper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
 import org.springframework.amqp.rabbit.annotation.RabbitListener;
 import org.springframework.amqp.support.AmqpHeaders;
 import org.springframework.messaging.handler.annotation.Header;
@@ -32,7 +34,12 @@ public class OrderDlqConsumer {
     public void handleDeadLetter(OrderCreatedEvent event,
                                  Channel channel,
                                  @Header(AmqpHeaders.DELIVERY_TAG) long deliveryTag,
-                                 @Header(value = RETRY_COUNT_HEADER, required = false) Integer retryCount) throws IOException {
+                                 @Header(value = RETRY_COUNT_HEADER, required = false) Integer retryCount,
+                                 @Header(value = TraceIdFilter.TRACE_ID_HEADER, required = false) String traceIdHeader) throws IOException {
+        // 恢复原始 TraceId，使死信日志可追溯到产生该消息的 HTTP 请求
+        String traceId = TraceIdFilter.resolveOrGenerate(traceIdHeader);
+        MDC.put(TraceIdFilter.TRACE_ID, traceId);
+
         String orderNo = event.getOrderNo();
         int retries = retryCount == null ? 0 : retryCount;
 
@@ -57,5 +64,7 @@ public class OrderDlqConsumer {
 
         // 死信消息直接 ACK，不再重试
         channel.basicAck(deliveryTag, false);
+        // 消费线程来自线程池，必须清理 MDC
+        MDC.remove(TraceIdFilter.TRACE_ID);
     }
 }

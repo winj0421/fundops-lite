@@ -1,12 +1,14 @@
 package com.fundops.order.messaging;
 
 import com.fundops.common.metrics.MetricsService;
+import com.fundops.common.trace.TraceIdFilter;
 import com.fundops.order.enums.OrderStatus;
 import com.fundops.order.event.OrderCreatedEvent;
 import com.fundops.order.service.OrderService;
 import com.rabbitmq.client.Channel;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
 import org.springframework.amqp.rabbit.annotation.RabbitListener;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.amqp.support.AmqpHeaders;
@@ -49,7 +51,14 @@ public class OrderEventConsumer {
     public void handleOrderCreated(OrderCreatedEvent event,
                                    Channel channel,
                                    @Header(AmqpHeaders.DELIVERY_TAG) long deliveryTag,
-                                   @Header(value = RETRY_COUNT_HEADER, required = false) Integer retryCount) throws IOException {
+                                   @Header(value = RETRY_COUNT_HEADER, required = false) Integer retryCount,
+                                   @Header(value = TraceIdFilter.TRACE_ID_HEADER, required = false) String traceIdHeader) throws IOException {
+
+        // 恢复消息生产者的 TraceId 到 MDC，使消费日志与产生消息的 HTTP 请求串联；
+        // 若消息头没有 TraceId（如非 HTTP 入口产生的消息），则为消费线程生成一个。
+        // 复用 Filter 的校验逻辑，防止恶意消息头注入日志。
+        String traceId = TraceIdFilter.resolveOrGenerate(traceIdHeader);
+        MDC.put(TraceIdFilter.TRACE_ID, traceId);
 
         int currentRetry = retryCount == null ? 0 : retryCount;
         String orderNo = event.getOrderNo();
@@ -89,14 +98,16 @@ public class OrderEventConsumer {
             }
 
             // 4. 失败处理：重试或进入死信队列
+            final String mdcTraceId = traceId;
             if (currentRetry < MAX_RETRY) {
-                // 重试：用 rabbitTemplate 重新发送，携带重试次数 header
+                // 重试：用 rabbitTemplate 重新发送，携带重试次数 + 原始 TraceId header
                 rabbitTemplate.convertAndSend(
                         RabbitConfig.ORDER_EXCHANGE,
                         RabbitConfig.ORDER_CREATED_ROUTING_KEY,
                         event,
                         msg -> {
                             msg.getMessageProperties().setHeader(RETRY_COUNT_HEADER, currentRetry + 1);
+                            msg.getMessageProperties().setHeader(TraceIdFilter.TRACE_ID_HEADER, mdcTraceId);
                             msg.getMessageProperties().setDeliveryMode(
                                     org.springframework.amqp.core.MessageDeliveryMode.PERSISTENT);
                             return msg;
@@ -110,6 +121,9 @@ public class OrderEventConsumer {
                 metricsService.recordMqDlq();
                 log.error("订单事件进入死信队列: orderNo={}, 已重试 {} 次", orderNo, MAX_RETRY);
             }
+        } finally {
+            // 消费线程来自线程池，必须清理 MDC，避免 TraceId 串到下一条消息
+            MDC.remove(TraceIdFilter.TRACE_ID);
         }
     }
 }

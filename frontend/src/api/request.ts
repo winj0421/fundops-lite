@@ -1,12 +1,22 @@
 import axios, { type AxiosInstance, type InternalAxiosRequestConfig } from 'axios'
 import { ElMessage } from 'element-plus'
 import { getToken, clearAuth } from '@/utils/storage'
+import { useTraceStore } from '@/stores/trace'
 
 // 统一请求实例：开发环境走 vite 代理（/api、/actuator → localhost:8080）
 const service: AxiosInstance = axios.create({
   baseURL: '/',
   timeout: 15000
 })
+
+// 从响应头读取后端返回的 Trace ID，写入全局 store 供监控页展示
+function captureTraceId(headers?: Record<string, string>) {
+  if (!headers) return
+  const traceId = headers['x-trace-id'] || headers['X-Trace-Id']
+  if (traceId) {
+    useTraceStore().setTraceId(traceId)
+  }
+}
 
 // 请求拦截：自动携带 JWT
 service.interceptors.request.use(
@@ -23,6 +33,7 @@ service.interceptors.request.use(
 // 响应拦截：区分业务接口（Result 结构）与 Actuator 原始结构
 service.interceptors.response.use(
   (response) => {
+    captureTraceId(response.headers as Record<string, string>)
     const url = response.config.url || ''
     // Actuator 端点（健康检查/指标）不走 Result 统一结构，直接返回原始数据
     if (url.startsWith('/actuator')) {
@@ -37,6 +48,8 @@ service.interceptors.response.use(
     return body ? body.data : body
   },
   (error) => {
+    // 失败响应也可能携带 Trace ID（如 4xx/5xx 的异常请求）
+    captureTraceId(error.response?.headers as Record<string, string> | undefined)
     const status = error.response?.status
     const url = error.config?.url || ''
     const backendMsg = error.response?.data?.message
@@ -63,3 +76,4 @@ service.interceptors.response.use(
 )
 
 export default service
+

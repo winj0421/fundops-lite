@@ -10,9 +10,11 @@ import org.springframework.mock.web.MockHttpServletResponse;
 import jakarta.servlet.FilterChain;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 // TraceId 过滤器单元测试
 class TraceIdFilterTest {
@@ -85,5 +87,64 @@ class TraceIdFilterTest {
 
         assertSame(boom, thrown);
         assertNull(MDC.get(TraceIdFilter.TRACE_ID));
+    }
+
+    @Test
+    @DisplayName("外部传入非法 TraceId（含换行/特殊字符）时拒绝并重新生成")
+    void rejectsMaliciousTraceId() throws Exception {
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/funds");
+        // 尝试通过换行注入伪造日志行
+        request.addHeader(TraceIdFilter.TRACE_ID_HEADER, "evil\n2025-01-01 INFO 伪造日志");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        filter.doFilter(request, response, (req, res) -> {
+        });
+
+        String header = response.getHeader(TraceIdFilter.TRACE_ID_HEADER);
+        assertNotNull(header);
+        assertEquals(16, header.length());
+        // 不包含换行符，避免日志注入
+        assertFalse(header.contains("\n"));
+        assertFalse(header.contains("\r"));
+    }
+
+    @Test
+    @DisplayName("外部传入超长 TraceId（>64 字符）时拒绝并重新生成")
+    void rejectsTooLongTraceId() throws Exception {
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/funds");
+        String longId = "a".repeat(100);
+        request.addHeader(TraceIdFilter.TRACE_ID_HEADER, longId);
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        filter.doFilter(request, response, (req, res) -> {
+        });
+
+        String header = response.getHeader(TraceIdFilter.TRACE_ID_HEADER);
+        assertNotNull(header);
+        assertEquals(16, header.length());
+        assertFalse(header.equals(longId));
+    }
+
+    @Test
+    @DisplayName("合法自定义 TraceId（字母数字+连字符+下划线，<=64）时原样透传")
+    void acceptsValidCustomTraceId() throws Exception {
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/funds");
+        request.addHeader(TraceIdFilter.TRACE_ID_HEADER, "valid-trace_id-001");
+        MockHttpServletResponse response = new MockHttpServletResponse();
+
+        filter.doFilter(request, response, (req, res) -> {
+        });
+
+        assertEquals("valid-trace_id-001", response.getHeader(TraceIdFilter.TRACE_ID_HEADER));
+    }
+
+    @Test
+    @DisplayName("generateTraceId 生成 16 位且仅含十六进制字符")
+    void generateTraceIdFormat() {
+        for (int i = 0; i < 100; i++) {
+            String id = TraceIdFilter.generateTraceId();
+            assertEquals(16, id.length());
+            assertTrue(id.matches("^[0-9a-f]{16}$"));
+        }
     }
 }

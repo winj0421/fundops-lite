@@ -23,6 +23,28 @@
       class="stale-alert"
     />
 
+    <!-- Trace ID：最近一次 HTTP 响应返回的链路 ID，用于后端日志检索 -->
+    <el-card shadow="never" class="trace-card">
+      <div class="trace-head">
+        <div class="trace-label">
+          <el-icon><Connection /></el-icon>
+          <span>最近请求 Trace ID</span>
+        </div>
+        <el-button size="small" type="primary" plain :disabled="!traceId" @click="copyTraceId">
+          <el-icon><CopyDocument /></el-icon>
+          复制
+        </el-button>
+      </div>
+      <div class="trace-body">
+        <code v-if="traceId" class="trace-id">{{ traceId }}</code>
+        <span v-else class="trace-empty">暂无 Trace ID</span>
+      </div>
+      <div class="trace-foot">
+        <span v-if="traceUpdatedText">更新于 {{ traceUpdatedText }}</span>
+        <span>响应头 X-Trace-Id · 用于 grep 后端日志定位请求</span>
+      </div>
+    </el-card>
+
     <!-- 顶部：系统运行状态 -->
     <h3 class="section-title">系统运行状态</h3>
     <el-row :gutter="16" class="section-row">
@@ -273,6 +295,8 @@ import {
 } from 'echarts/components'
 import { CanvasRenderer } from 'echarts/renderers'
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { ElMessage } from 'element-plus'
+import { useTraceStore } from '@/stores/trace'
 import {
   EXTERNAL_LINKS,
   fetchHttpSeries,
@@ -306,6 +330,41 @@ echarts.use([
   MarkPointComponent,
   CanvasRenderer
 ])
+
+// 最近一次 HTTP 响应的 Trace ID（由 axios 拦截器统一写入 store）
+const traceStore = useTraceStore()
+const traceId = computed(() => traceStore.latestTraceId)
+const traceUpdatedText = computed(() =>
+  traceStore.lastUpdatedAt
+    ? new Date(traceStore.lastUpdatedAt).toLocaleTimeString()
+    : ''
+)
+
+async function copyTraceId() {
+  if (!traceId.value) {
+    ElMessage.warning('当前暂无 Trace ID，可先发起一次请求')
+    return
+  }
+  try {
+    await navigator.clipboard.writeText(traceId.value)
+    ElMessage.success('Trace ID 已复制')
+  } catch {
+    // 降级：用临时 textarea 兼容非 HTTPS / 旧浏览器
+    const ta = document.createElement('textarea')
+    ta.value = traceId.value
+    ta.style.position = 'fixed'
+    ta.style.opacity = '0'
+    document.body.appendChild(ta)
+    ta.select()
+    try {
+      document.execCommand('copy')
+      ElMessage.success('Trace ID 已复制')
+    } catch {
+      ElMessage.error('复制失败，请手动选中复制')
+    }
+    document.body.removeChild(ta)
+  }
+}
 
 const STATUS_TEXT: Record<MonitorStatus, string> = {
   UP: '正常',
@@ -899,6 +958,54 @@ onBeforeUnmount(() => {
 }
 .stale-alert {
   margin-bottom: 16px;
+}
+.trace-card {
+  margin-bottom: 16px;
+  border-left: 3px solid #409eff;
+  :deep(.el-card__body) {
+    padding: 14px 18px;
+  }
+}
+.trace-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+.trace-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #1f2d3d;
+  .el-icon {
+    color: #409eff;
+  }
+}
+.trace-body {
+  margin-bottom: 6px;
+}
+.trace-id {
+  font-family: 'SF Mono', 'Consolas', monospace;
+  font-size: 15px;
+  letter-spacing: 0.5px;
+  color: #67c23a;
+  background: #f0f9eb;
+  padding: 4px 10px;
+  border-radius: 4px;
+  word-break: break-all;
+}
+.trace-empty {
+  font-size: 14px;
+  color: #909399;
+  font-style: italic;
+}
+.trace-foot {
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+  color: #909399;
 }
 .section-title {
   margin: 0 0 12px;
