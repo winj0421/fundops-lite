@@ -5,6 +5,8 @@ import java.time.Instant;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -21,10 +23,14 @@ public class AdminMonitorController {
 
     private final PrometheusService prom;
     private final RabbitMgmtClient rabbit;
+    private final AlertmanagerService alertmanager;
 
-    public AdminMonitorController(PrometheusService prom, RabbitMgmtClient rabbit) {
+    public AdminMonitorController(PrometheusService prom,
+                                  RabbitMgmtClient rabbit,
+                                  AlertmanagerService alertmanager) {
         this.prom = prom;
         this.rabbit = rabbit;
+        this.alertmanager = alertmanager;
     }
 
     /**
@@ -102,5 +108,39 @@ public class AdminMonitorController {
         out.put("amqp_connections", prom.rawResult(prom.queryRange(instantPromql,
                 prom.resolveRange("15m"))));
         return Result.success(out);
+    }
+
+    /**
+     * 当前告警列表 —— 数据源 Alertmanager /api/v2/alerts。
+     * 空列表返回 success + data=[], 绝不伪造。
+     * Alertmanager 不可用时返回 HTTP 502 + 清晰错误信息。
+     */
+    @GetMapping("/alerts")
+    public ResponseEntity<Result<List<Map<String, Object>>>> alerts() {
+        try {
+            List<Map<String, Object>> list = alertmanager.fetchAlerts();
+            return ResponseEntity.ok(Result.success(list));
+        } catch (AlertmanagerService.AlertManagerUnavailableException ex) {
+            return ResponseEntity
+                    .status(HttpStatus.BAD_GATEWAY)
+                    .body(Result.error(502, ex.getMessage()));
+        }
+    }
+
+    /**
+     * 告警规则列表 —— 数据源 Prometheus /api/v1/rules。
+     * 只返回已加载的 alerting rules。
+     * Prometheus 不可用时返回 HTTP 502 + 清晰错误信息。
+     */
+    @GetMapping("/alerts/rules")
+    public ResponseEntity<Result<List<Map<String, Object>>>> alertRules() {
+        try {
+            List<Map<String, Object>> rules = prom.fetchAlertRules();
+            return ResponseEntity.ok(Result.success(rules));
+        } catch (PrometheusService.PrometheusUnavailableException ex) {
+            return ResponseEntity
+                    .status(HttpStatus.BAD_GATEWAY)
+                    .body(Result.error(502, ex.getMessage()));
+        }
     }
 }

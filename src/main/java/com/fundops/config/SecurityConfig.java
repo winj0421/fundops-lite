@@ -99,6 +99,9 @@ public class SecurityConfig {
                 // 监控详细查询：仅 ADMIN
                 .requestMatchers("/api/admin/monitor/**").hasRole("ADMIN")
 
+                // 告警中心查询：仅 ADMIN
+                .requestMatchers("/api/admin/alerts/**").hasRole("ADMIN")
+
                 // 其他所有接口 —— 登录即可访问
                 .anyRequest().authenticated()
             )

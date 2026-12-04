@@ -14,6 +14,12 @@ public class FundopsMonitorProperties {
     /** Prometheus 查询超时（秒） */
     private int prometheusTimeoutSec = 5;
 
+    /** Alertmanager 内部访问地址 */
+    private String alertmanagerUrl = "http://localhost:9093";
+
+    /** Alertmanager 查询超时（秒） */
+    private int alertmanagerTimeoutSec = 4;
+
     /** RabbitMQ Management HTTP API 连接信息 */
     private RabbitMgmt rabbitmqMgmt = new RabbitMgmt();
 
@@ -31,6 +37,22 @@ public class FundopsMonitorProperties {
 
     public void setPrometheusTimeoutSec(int prometheusTimeoutSec) {
         this.prometheusTimeoutSec = prometheusTimeoutSec;
+    }
+
+    public String getAlertmanagerUrl() {
+        return alertmanagerUrl;
+    }
+
+    public void setAlertmanagerUrl(String alertmanagerUrl) {
+        this.alertmanagerUrl = alertmanagerUrl;
+    }
+
+    public int getAlertmanagerTimeoutSec() {
+        return alertmanagerTimeoutSec;
+    }
+
+    public void setAlertmanagerTimeoutSec(int alertmanagerTimeoutSec) {
+        this.alertmanagerTimeoutSec = alertmanagerTimeoutSec;
     }
 
     public RabbitMgmt getRabbitmqMgmt() {

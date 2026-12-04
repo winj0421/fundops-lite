@@ -5,6 +5,7 @@ import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -206,6 +207,68 @@ public class PrometheusService {
             out.put("resultType", data.getOrDefault("resultType", "matrix"));
         }
         return out;
+    }
+
+    /**
+     * GET /api/v1/rules — 返回已加载的 alerting rules。
+     * 调用失败 / 超时 / 响应格式异常时抛 {@link PrometheusUnavailableException}，
+     * 由 Controller 层统一转 502，绝不伪装成空列表。
+     */
+    @SuppressWarnings("unchecked")
+    public List<Map<String, Object>> fetchAlertRules() {
+        List<Map<String, Object>> out = new ArrayList<>();
+        Map<String, Object> resp;
+        try {
+            resp = client.get()
+                    .uri("/api/v1/rules")
+                    .retrieve()
+                    .body(Map.class);
+        } catch (Exception ex) {
+            log.warn("Prometheus /api/v1/rules fetch failed: {}", ex.getMessage());
+            throw new PrometheusUnavailableException("Prometheus 不可用或超时: " + ex.getMessage());
+        }
+        if (resp == null || !"success".equals(resp.get("status"))) {
+            log.warn("Prometheus /api/v1/rules rejected: {}", resp);
+            throw new PrometheusUnavailableException("Prometheus 响应格式异常");
+        }
+        Object data = resp.get("data");
+        if (!(data instanceof Map<?, ?> dataMap)) return out;
+        Object groups = dataMap.get("groups");
+        if (!(groups instanceof List<?> groupList)) return out;
+
+        for (Object g : groupList) {
+            if (!(g instanceof Map<?, ?> group)) continue;
+            Object rules = group.get("rules");
+            if (!(rules instanceof List<?> ruleList)) continue;
+            for (Object r : ruleList) {
+                if (!(r instanceof Map<?, ?> rule)) continue;
+                Object type = rule.get("type");
+                if (!"alerting".equals(type)) continue; // 只保留告警规则
+                out.add(normalizeRule((Map<String, Object>) rule));
+            }
+        }
+        return out;
+    }
+
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> normalizeRule(Map<String, Object> raw) {
+        Map<String, Object> out = new LinkedHashMap<>();
+        out.put("name", raw.getOrDefault("name", ""));
+        out.put("state", raw.getOrDefault("health", "")); // ok / err
+        Map<String, Object> labels = raw.get("labels") instanceof Map<?, ?> m ? (Map<String, Object>) m : Map.of();
+        out.put("severity", labels.getOrDefault("severity", ""));
+        out.put("component", labels.getOrDefault("component", ""));
+        out.put("expr", raw.getOrDefault("query", ""));
+        out.put("for", raw.getOrDefault("duration", ""));
+        Map<String, Object> annotations = raw.get("annotations") instanceof Map<?, ?> m ? (Map<String, Object>) m : Map.of();
+        out.put("summary", annotations.getOrDefault("summary", ""));
+        out.put("description", annotations.getOrDefault("description", ""));
+        return out;
+    }
+
+    /** Prometheus 不可用时抛出，Controller 层捕获并返回 502 */
+    public static class PrometheusUnavailableException extends RuntimeException {
+        public PrometheusUnavailableException(String msg) { super(msg); }
     }
 
     public record RangeSpec(long start, long end, String step, long rangeMinutes) {
