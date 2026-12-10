@@ -6,18 +6,14 @@
         <el-card shadow="hover" class="stat-card" v-loading="loading">
           <div class="stat-label">基金总数</div>
           <div class="stat-value">{{ fundError ? '—' : fundTotal }}</div>
-          <div class="stat-sub">
-            {{ fundError ? '接口待接入' : '来源 GET /api/funds' }}
-          </div>
+
         </el-card>
       </el-col>
       <el-col :xs="12" :sm="12" :md="6">
         <el-card shadow="hover" class="stat-card" v-loading="loading">
           <div class="stat-label">我的订单总数</div>
           <div class="stat-value">{{ orderError ? '—' : orderTotal }}</div>
-          <div class="stat-sub">
-            {{ orderError ? '接口待接入' : '来源 GET /api/orders' }}
-          </div>
+
         </el-card>
       </el-col>
       <el-col :xs="12" :sm="12" :md="6">
@@ -28,7 +24,6 @@
               {{ healthError ? '未知' : health?.status || '未知' }}
             </el-tag>
           </div>
-          <div class="stat-sub">来源 GET /actuator/health</div>
         </el-card>
       </el-col>
       <el-col :xs="12" :sm="12" :md="6">
@@ -42,7 +37,6 @@
               RabbitMQ {{ health?.components?.rabbit?.status || '—' }}
             </el-tag>
           </div>
-          <div class="stat-sub">来源 GET /actuator/health</div>
         </el-card>
       </el-col>
     </el-row>
@@ -53,7 +47,7 @@
           <template #header>
             <div class="panel-header">
               <span>基金类型分布</span>
-              <el-tag size="small" type="info" effect="plain">真实数据 /api/funds</el-tag>
+
             </div>
           </template>
           <div v-if="fundError" class="empty-tip">暂无数据（接口待接入）</div>
@@ -65,7 +59,7 @@
           <template #header>
             <div class="panel-header">
               <span>最近订单（最近 5 条）</span>
-              <el-tag size="small" type="info" effect="plain">真实数据 /api/orders</el-tag>
+
             </div>
           </template>
           <el-table
@@ -96,7 +90,7 @@
       <template #header>
         <div class="panel-header">
           <span>组件健康状态明细</span>
-          <el-tag size="small" type="info" effect="plain">真实数据 /actuator/health</el-tag>
+
         </div>
       </template>
       <el-descriptions v-if="health && !healthError" :column="3" border size="small">

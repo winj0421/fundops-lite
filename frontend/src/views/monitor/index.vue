@@ -3,9 +3,6 @@
     <div class="page-head">
       <div>
         <h2 class="page-title">系统监控</h2>
-        <div class="page-sub">
-          数据来源：Spring Boot Actuator / Micrometer 真实指标，不做模拟填充
-        </div>
       </div>
       <div class="head-actions">
         <span class="last-update">最近成功更新：{{ lastSuccessText }}</span>
@@ -56,7 +53,6 @@
             <span class="status-cn">{{ STATUS_TEXT[item.status] }}</span>
           </div>
           <div class="status-detail">{{ item.detail }}</div>
-          <div class="status-source">{{ item.source }}</div>
         </el-card>
       </el-col>
     </el-row>
@@ -65,7 +61,7 @@
     <div class="section-head">
       <h3 class="section-title">应用核心运行指标</h3>
       <el-tag size="small" type="info" effect="plain">
-        数据源 GET /actuator/prometheus
+        实时运行指标
       </el-tag>
     </div>
     <el-row :gutter="16">
@@ -82,7 +78,6 @@
             class="metric-progress"
           />
           <div v-if="card.sub" class="metric-sub">{{ card.sub }}</div>
-          <div class="metric-source">{{ card.source }}</div>
         </el-card>
       </el-col>
     </el-row>
@@ -110,7 +105,7 @@
 
     <!-- Part 3B：时间窗口性能趋势（走后端 ADMIN 受控查询） -->
     <div class="section-head">
-      <h3 class="section-title">性能趋势（Prometheus 时间序列）</h3>
+      <h3 class="section-title">性能趋势（时间序列）</h3>
       <div class="range-switch">
         <el-radio-group v-model="seriesRange" size="small">
           <el-radio-button value="15m">最近 15 分钟</el-radio-button>
@@ -118,7 +113,7 @@
           <el-radio-button value="6h">最近 6 小时</el-radio-button>
         </el-radio-group>
         <el-tag size="small" type="info" effect="plain" class="range-source">
-          数据源 GET /api/admin/monitor/*（后端白名单 PromQL，仅 ADMIN）
+          ADMIN 受限查询
         </el-tag>
       </div>
     </div>
@@ -622,7 +617,7 @@ async function loadSeries() {
     rabbitLoading.value = false
 
     if (failed.length) {
-      seriesError.value = `${failed.join('、')}获取失败（需 ADMIN 角色 + Prometheus 可达）`
+      seriesError.value = `${failed.join('、')}获取失败（需 ADMIN 角色）`
     } else {
       seriesError.value = ''
     }
@@ -649,7 +644,7 @@ function componentStatus(status?: string): MonitorStatus {
 }
 
 function componentDetail(comp?: HealthComponent): string {
-  if (!comp) return 'Actuator 未返回该组件，无法确认'
+  if (!comp) return '健康检查未返回该组件，无法确认'
   const details = comp.details || {}
   const parts = Object.entries(details)
     .slice(0, 2)

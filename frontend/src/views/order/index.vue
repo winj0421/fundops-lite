@@ -14,8 +14,8 @@
       <div class="capability-tip">
         {{
           isAdmin
-            ? '管理员视图：展示全部用户订单（GET /api/orders）；后端暂未提供按订单状态筛选的接口。'
-            : '列表为当前登录用户的订单（GET /api/orders）；后端暂未提供按订单状态筛选的接口。'
+            ? '管理员视图：展示全部用户订单。'
+            : '列表为当前登录用户的订单。'
         }}
       </div>
     </el-card>
@@ -170,7 +170,6 @@
           </el-descriptions>
           <div class="detail-actions">
             <el-button size="small" :loading="detailLoading" @click="refreshDetail">刷新状态</el-button>
-            <span class="detail-source">来源：GET /api/orders/{{ detail.orderNo }}</span>
           </div>
         </template>
         <el-empty v-else-if="!detailLoading" description="未获取到订单详情" />

@@ -4,9 +4,6 @@
     <div class="page-head">
       <div>
         <h2 class="page-title">告警中心</h2>
-        <div class="page-sub">
-          数据源：Alertmanager 当前告警 + Prometheus 已加载告警规则，不做模拟填充
-        </div>
       </div>
       <div class="head-actions">
         <span class="last-update">最近成功更新：{{ lastSuccessText }}</span>
@@ -32,7 +29,7 @@
         <el-card shadow="hover" class="overview-card">
           <div class="overview-label">当前告警总数</div>
           <div class="overview-value">{{ alerts.length }}</div>
-          <div class="overview-sub">数据源 Alertmanager /api/v2/alerts</div>
+          <div class="overview-sub">实时告警</div>
         </el-card>
       </el-col>
       <el-col :xs="8" :md="8">
@@ -54,9 +51,6 @@
     <!-- ========== 当前告警列表 ========== -->
     <div class="section-head">
       <h3 class="section-title">当前告警</h3>
-      <el-tag size="small" type="info" effect="plain">
-        Alertmanager 原始状态: active / suppressed / unprocessed
-      </el-tag>
     </div>
 
     <el-table
@@ -102,16 +96,13 @@
     <!-- ========== 告警规则列表 ========== -->
     <div class="section-head">
       <h3 class="section-title">告警规则</h3>
-      <el-tag size="small" type="info" effect="plain">
-        数据源 Prometheus /api/v1/rules（实时读取，不硬编码）
-      </el-tag>
     </div>
 
     <el-table
       :data="rules"
       v-loading="loading"
       stripe
-      empty-text="Prometheus 未加载告警规则"
+      empty-text="暂无可加载的告警规则"
       class="rule-table"
     >
       <el-table-column prop="name" label="规则名称" min-width="220">
@@ -139,7 +130,7 @@
           {{ formatDuration(row.for) }}
         </template>
       </el-table-column>
-      <el-table-column prop="expr" label="PromQL" min-width="280">
+      <el-table-column prop="expr" label="规则表达式" min-width="280">
         <template #default="{ row }">
           <el-tooltip :content="row.expr" placement="top-start">
             <code class="expr-code">{{ truncate(row.expr, 80) }}</code>
@@ -166,7 +157,6 @@
           <el-descriptions-item label="组件">{{ selectedAlert.component }}</el-descriptions-item>
           <el-descriptions-item label="状态">
             {{ STATUS_TEXT[selectedAlert.status] ?? selectedAlert.status }}
-            <span class="muted">(Alertmanager 原始值)</span>
           </el-descriptions-item>
           <el-descriptions-item label="Fingerprint">
             <code>{{ selectedAlert.fingerprint }}</code>

@@ -5,7 +5,6 @@
       <div class="toolbar">
         <div class="toolbar-left">
           <span class="page-title">用户管理</span>
-          <el-tag type="info" effect="plain" size="small">用户总数：接口未提供</el-tag>
         </div>
         <div class="toolbar-right">
           <el-input
@@ -20,7 +19,7 @@
         </div>
       </div>
       <div class="capability-tip">
-        后端当前仅提供「按用户名精确查询」与「按 ID 查询」两个接口；暂无用户列表/分页、按姓名/手机号/角色/状态筛选、启用停用与角色调整接口。
+        支持按用户名精确查询与按 ID 查看详情。
       </div>
     </el-card>
 
@@ -85,7 +84,7 @@
 
         <el-empty
           v-else
-          description="输入完整用户名后点击查询（后端当前仅支持用户名精确查询，无用户列表接口）"
+          description="输入完整用户名后点击查询"
         />
       </template>
     </el-card>
@@ -117,9 +116,7 @@
               {{ formatTime(detail.createTime) }}
             </el-descriptions-item>
           </el-descriptions>
-          <div class="detail-source">
-            数据来源：GET /api/users/{{ detail.id }}（密码等敏感字段已剔除，不展示）
-          </div>
+
         </template>
         <el-empty v-else-if="!detailLoading" description="未获取到用户详情" />
       </div>

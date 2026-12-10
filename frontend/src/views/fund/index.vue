@@ -19,7 +19,7 @@
         <el-tag type="info" effect="plain" size="small">共 {{ total }} 条</el-tag>
       </div>
       <div class="capability-tip">
-        后端当前仅提供按基金类型筛选（GET /api/funds/type）；按代码/名称搜索、按状态筛选暂无接口。
+        仅支持按基金类型筛选。
       </div>
     </el-card>
 
@@ -87,9 +87,7 @@
             @current-change="handlePageChange"
             @size-change="handleSizeChange"
           />
-          <span v-else class="pager-note">
-            类型筛选使用 GET /api/funds/type，该接口不支持服务端分页，已展示全部 {{ total }} 条。
-          </span>
+          <span v-else class="pager-note">已展示全部 {{ total }} 条。</span>
         </div>
       </template>
     </el-card>
@@ -118,9 +116,7 @@
               {{ formatTime(detail.updateTime) }}
             </el-descriptions-item>
           </el-descriptions>
-          <div class="detail-source">
-            数据来源：GET /api/funds/{{ detail.id }}（后端 Redis 缓存）
-          </div>
+
         </template>
         <el-empty v-else-if="!detailLoading" description="未获取到基金详情" />
       </div>
