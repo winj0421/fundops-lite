@@ -52,7 +52,6 @@
             <el-tag :type="tagType(item.status)" size="large">{{ item.status }}</el-tag>
             <span class="status-cn">{{ STATUS_TEXT[item.status] }}</span>
           </div>
-          <div class="status-detail">{{ item.detail }}</div>
         </el-card>
       </el-col>
     </el-row>
@@ -91,13 +90,9 @@
             <el-icon><Link /></el-icon>
             <span>{{ link.label }}</span>
           </div>
-          <div class="link-desc">{{ link.desc }}</div>
-          <template v-if="link.url">
-            <div class="link-url">{{ link.url }}</div>
-            <a class="link-open" :href="link.url" target="_blank" rel="noopener noreferrer">
-              新窗口打开
-            </a>
-          </template>
+          <a v-if="link.url" class="link-open" :href="link.url" target="_blank" rel="noopener noreferrer">
+            新窗口打开
+          </a>
           <div v-else class="link-empty">未配置地址</div>
         </el-card>
       </el-col>
@@ -112,9 +107,6 @@
           <el-radio-button value="1h">最近 1 小时</el-radio-button>
           <el-radio-button value="6h">最近 6 小时</el-radio-button>
         </el-radio-group>
-        <el-tag size="small" type="info" effect="plain" class="range-source">
-          ADMIN 受限查询
-        </el-tag>
       </div>
     </div>
 
@@ -135,7 +127,6 @@
           <div class="chart-title">请求速率（RPS）</div>
           <div class="chart-unit">次 / 秒</div>
           <div ref="chartHttpRps" class="chart-canvas"></div>
-          <div class="chart-hint">rate(http_server_requests_seconds_count) · 窗口 {{ seriesRange }}</div>
         </div>
       </el-col>
       <el-col :xs="24" :sm="12" :md="8">
@@ -143,7 +134,6 @@
           <div class="chart-title">错误率</div>
           <div class="chart-unit">百分比</div>
           <div ref="chartHttpError" class="chart-canvas"></div>
-          <div class="chart-hint">(4xx+5xx / 总请求) 实时比率</div>
         </div>
       </el-col>
       <el-col :xs="24" :sm="12" :md="8">
@@ -151,7 +141,6 @@
           <div class="chart-title">平均响应时间</div>
           <div class="chart-unit">毫秒 (ms)</div>
           <div ref="chartHttpAvg" class="chart-canvas"></div>
-          <div class="chart-hint">sum(seconds_sum) / sum(seconds_count)</div>
         </div>
       </el-col>
     </el-row>
@@ -161,13 +150,12 @@
           <div class="chart-title">P95 / P99 延迟</div>
           <div class="chart-unit">毫秒 (ms)</div>
           <div ref="chartHttpP9599" class="chart-canvas"></div>
-          <div class="chart-hint">histogram_quantile · 依赖 Micrometer histogram bucket</div>
         </div>
       </el-col>
     </el-row>
     <el-alert
       v-else
-      title="HTTP histogram 未开启，P95 / P99 暂不可用。请在后端配置 management.metrics.distribution.percentiles-histogram.http.server.requests=true"
+      title="当前环境未开启延迟分布统计，P95 / P99 暂不可用"
       type="info"
       show-icon
       :closable="false"
@@ -182,7 +170,6 @@
           <div class="chart-title">Heap 使用率</div>
           <div class="chart-unit">百分比</div>
           <div ref="chartJvmHeap" class="chart-canvas"></div>
-          <div class="chart-hint">heap_used / heap_max × 100</div>
         </div>
       </el-col>
       <el-col :xs="24" :sm="12" :md="6">
@@ -190,7 +177,6 @@
           <div class="chart-title">进程 CPU 使用率</div>
           <div class="chart-unit">百分比（单核）</div>
           <div ref="chartJvmCpu" class="chart-canvas"></div>
-          <div class="chart-hint">process_cpu_usage × 100</div>
         </div>
       </el-col>
       <el-col :xs="24" :sm="12" :md="6">
@@ -198,7 +184,6 @@
           <div class="chart-title">JVM 线程数</div>
           <div class="chart-unit">个</div>
           <div ref="chartJvmThreads" class="chart-canvas"></div>
-          <div class="chart-hint">jvm_threads_live_threads（gauge）</div>
         </div>
       </el-col>
       <el-col :xs="24" :sm="12" :md="6">
@@ -206,27 +191,18 @@
           <div class="chart-title">GC 活动（次数 / 秒）</div>
           <div class="chart-unit">次 / 秒</div>
           <div ref="chartJvmGc" class="chart-canvas"></div>
-          <div class="chart-hint">rate(jvm_gc_pause_seconds_count)</div>
         </div>
       </el-col>
     </el-row>
 
     <!-- Redis -->
     <h4 class="chart-group-title">Redis</h4>
-    <div class="section-note">
-      Lettuce 命令速率来自 Spring Boot Redis 客户端内置埋点，应用实际调用 Redis 后自动出数据。
-      业务缓存命中率依赖
-      <code>MetricsService.cacheHit()</code> / <code>MetricsService.cacheMiss()</code>
-      在订单等业务路径上的显式埋点——当前尚未接入，图表将保持空态，接入后自动生效。
-      Redis INFO 级指标（内存/客户端/连接池/命中率）需额外部署 Redis Prometheus Exporter，不在本项目范围。
-    </div>
     <el-row :gutter="16">
       <el-col :xs="24" :sm="12" :md="12">
         <div class="chart-card">
           <div class="chart-title">Lettuce 命令速率（按 operation）</div>
           <div class="chart-unit">次 / 秒</div>
           <div ref="chartRedisCmds" class="chart-canvas"></div>
-          <div class="chart-hint">rate(lettuce_seconds_count{db_operation=~".+"}) · INFO 级指标（内存/客户端）需 Redis Exporter</div>
         </div>
       </el-col>
       <el-col :xs="24" :sm="12" :md="12">
@@ -234,29 +210,21 @@
           <div class="chart-title">业务缓存命中率</div>
           <div class="chart-unit">百分比</div>
           <div ref="chartRedisHit" class="chart-canvas"></div>
-          <div class="chart-hint">hit_total / (hit_total + miss_total) · 需业务埋点 fundops_cache_hit/miss_total</div>
         </div>
       </el-col>
     </el-row>
 
     <!-- RabbitMQ -->
     <h4 class="chart-group-title">RabbitMQ 队列快照</h4>
-    <div class="rabbit-note">
-      RabbitMQ Management HTTP API 返回瞬时快照（Ready / Unacked / Consumers），
-      不提供时间序列；要做队列趋势需部署
-      <a href="https://www.rabbitmq.com/prometheus.html" target="_blank" rel="noopener noreferrer">
-        RabbitMQ Prometheus Exporter
-      </a>
-      。
-    </div>
-    <el-table
-      :data="rabbitQueues"
-      size="small"
-      stripe
-      v-loading="rabbitLoading"
-      empty-text="队列未找到或 RabbitMQ Management 不可访问"
-      class="rabbit-table"
-    >
+    <el-card shadow="never" class="rabbit-card">
+      <el-table
+        :data="rabbitQueues"
+        size="small"
+        stripe
+        v-loading="rabbitLoading"
+        height="360"
+        empty-text="队列未找到或 RabbitMQ Management 不可访问"
+      >
       <el-table-column prop="name" label="队列名" min-width="240" />
       <el-table-column prop="vhost" label="VHost" width="80" />
       <el-table-column prop="state" label="状态" width="100">
@@ -276,6 +244,7 @@
         </template>
       </el-table-column>
     </el-table>
+    </el-card>
   </div>
 </template>
 
@@ -427,13 +396,27 @@ function fmtTime(ts: number): string {
     .padStart(2, '0')}:${d.getSeconds().toString().padStart(2, '0')}`
 }
 
+function truncateName(n: string, max = 22): string {
+  // 保留末尾路径，去掉前面的 controller 前缀
+  if (n.length <= max) return n
+  const slash = n.lastIndexOf('/')
+  if (slash > -1 && n.length - slash <= max) {
+    // 尾部已经够短，保留尾部
+    const tail = n.substring(slash)
+    return tail.length <= max ? tail.slice(0, max) + '…' : tail.substring(tail.length - max)
+  }
+  return n.slice(0, max) + '…'
+}
+
 function buildLineOption(
   series: ChartSeries[],
   unit: string,
   yAxisFormat?: (v: number) => string
 ): echarts.EChartsCoreOption {
+  const hasLegend = series.length > 1
   return {
-    grid: { top: 20, right: 12, bottom: 32, left: 48 },
+    // 为 legend 预留独立区域，legend 和绘图区不再重叠
+    grid: { top: hasLegend ? 44 : 20, right: 12, bottom: 32, left: 48, containLabel: false },
     tooltip: {
       trigger: 'axis',
       formatter: (params: unknown) => {
@@ -446,13 +429,30 @@ function buildLineOption(
         return `<div style="font-weight:600;margin-bottom:4px">${ps[0].axisValueLabel}</div>${lines.join('')}`
       }
     },
-    legend:
-      series.length > 1
-        ? { top: 0, right: 8, itemWidth: 10, itemHeight: 8, textStyle: { fontSize: 11 } }
-        : undefined,
+    legend: hasLegend
+      ? {
+          type: 'scroll',
+          top: 4,
+          left: 6,
+          right: 6,
+          itemWidth: 10,
+          itemHeight: 8,
+          itemGap: 12,
+          pageIconSize: 8,
+          pageTextStyle: { fontSize: 10, color: '#909399' },
+          textStyle: { fontSize: 11, color: '#606266' },
+          formatter: (name: string) => truncateName(name)
+        }
+      : undefined,
     xAxis: {
       type: 'time',
-      axisLabel: { fontSize: 10, formatter: (v: number) => fmtTime(v) }
+      axisLabel: {
+        fontSize: 10,
+        hideOverlap: true,
+        interval: 'auto',
+        formatter: (v: number) => fmtTime(v)
+      },
+      axisTick: { show: false }
     },
     yAxis: {
       type: 'value',
@@ -1024,13 +1024,15 @@ onBeforeUnmount(() => {
 .status-card {
   border-radius: 8px;
   margin-bottom: 16px;
-  height: 152px;
+  padding: 10px 14px;
 }
 .status-name {
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 600;
   color: #1f2d3d;
-  margin-bottom: 10px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .status-line {
   display: flex;
@@ -1097,17 +1099,6 @@ onBeforeUnmount(() => {
   font-size: 14px;
   font-weight: 600;
   color: #1f2d3d;
-}
-.link-desc {
-  margin-top: 8px;
-  font-size: 12px;
-  color: #909399;
-}
-.link-url {
-  margin-top: 10px;
-  font-size: 12px;
-  color: #2563eb;
-  word-break: break-all;
 }
 .link-open {
   display: inline-block;
@@ -1196,17 +1187,8 @@ onBeforeUnmount(() => {
 .histo-alert {
   margin-bottom: 16px;
 }
-.rabbit-note {
-  margin-bottom: 10px;
-  font-size: 12px;
-  color: #606266;
-  line-height: 1.6;
-}
-.rabbit-note a {
-  color: #2563eb;
-  text-decoration: none;
-}
-.rabbit-table {
+.rabbit-card {
+  border-radius: 8px;
   margin-bottom: 16px;
 }
 </style>
