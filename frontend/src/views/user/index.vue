@@ -9,44 +9,42 @@
         <div class="toolbar-right">
           <el-input
             v-model="keyword"
-            placeholder="输入完整用户名（精确匹配）"
+            placeholder="搜索用户名 / 真实姓名 / 手机号"
             clearable
             class="search-input"
-            @keyup.enter="handleSearch"
+            @keyup.enter="onSearch"
+            @clear="onSearch"
           />
-          <el-button type="primary" @click="handleSearch">查询</el-button>
-          <el-button @click="handleReset">重置</el-button>
+          <el-button type="primary" @click="onSearch">查询</el-button>
+          <el-button @click="onReset">重置</el-button>
         </div>
-      </div>
-      <div class="capability-tip">
-        支持按用户名精确查询与按 ID 查看详情。
       </div>
     </el-card>
 
-    <!-- 结果表格 -->
+    <!-- 用户列表 + 分页 -->
     <el-card shadow="never" class="table-card">
       <div v-if="listError" class="error-block">
         <el-alert
           type="error"
           :closable="false"
           show-icon
-          title="用户查询失败"
+          title="用户列表加载失败"
           description="请确认后端服务是否正常后重试。"
         />
-        <el-button class="retry-btn" @click="handleSearch">重新查询</el-button>
+        <el-button class="retry-btn" @click="loadList">重新加载</el-button>
       </div>
 
       <template v-else>
         <el-table
-          v-if="searched"
           :data="users"
           v-loading="loading"
           border
           stripe
-          empty-text="未找到该用户"
-          @row-click="handleRowClick"
+          empty-text="没有匹配的用户"
+          height="calc(100vh - 260px)"
+          @row-click="openDetail"
         >
-          <el-table-column prop="id" label="用户 ID" width="90" />
+          <el-table-column prop="id" label="ID" width="70" />
           <el-table-column prop="username" label="用户名" min-width="140" />
           <el-table-column label="真实姓名" min-width="130">
             <template #default="{ row }">{{ row.realName || '—' }}</template>
@@ -54,18 +52,16 @@
           <el-table-column label="手机号" min-width="130">
             <template #default="{ row }">{{ row.phone || '—' }}</template>
           </el-table-column>
-          <el-table-column label="角色" width="100" align="center">
+          <el-table-column label="角色" width="90" align="center">
             <template #default="{ row }">
               <el-tag
                 size="small"
                 effect="plain"
                 :type="row.role === 'ADMIN' ? 'danger' : 'info'"
-              >
-                {{ row.role }}
-              </el-tag>
+              >{{ row.role }}</el-tag>
             </template>
           </el-table-column>
-          <el-table-column label="状态" width="100" align="center">
+          <el-table-column label="状态" width="90" align="center">
             <template #default="{ row }">
               <el-tag size="small" :type="row.status === 1 ? 'success' : 'info'">
                 {{ row.status === 1 ? '正常' : '停用' }}
@@ -77,15 +73,23 @@
           </el-table-column>
           <el-table-column label="操作" width="90" align="center" fixed="right">
             <template #default="{ row }">
-              <el-button link type="primary" @click.stop="openDetail(row.id)">详情</el-button>
+              <el-button link type="primary" @click.stop="openDetail(row)">详情</el-button>
             </template>
           </el-table-column>
         </el-table>
 
-        <el-empty
-          v-else
-          description="输入完整用户名后点击查询"
-        />
+        <div class="pagination-bar">
+          <el-pagination
+            v-model:current-page="page"
+            v-model:page-size="size"
+            :page-sizes="[10, 20, 50]"
+            :total="total"
+            layout="total, sizes, prev, pager, next, jumper"
+            background
+            @size-change="loadList"
+            @current-change="loadList"
+          />
+        </div>
       </template>
     </el-card>
 
@@ -103,20 +107,15 @@
                 size="small"
                 effect="plain"
                 :type="detail.role === 'ADMIN' ? 'danger' : 'info'"
-              >
-                {{ detail.role }}
-              </el-tag>
+              >{{ detail.role }}</el-tag>
             </el-descriptions-item>
             <el-descriptions-item label="状态">
               <el-tag size="small" :type="detail.status === 1 ? 'success' : 'info'">
                 {{ detail.status === 1 ? '正常' : '停用' }}
               </el-tag>
             </el-descriptions-item>
-            <el-descriptions-item label="创建时间">
-              {{ formatTime(detail.createTime) }}
-            </el-descriptions-item>
+            <el-descriptions-item label="创建时间">{{ formatTime(detail.createTime) }}</el-descriptions-item>
           </el-descriptions>
-
         </template>
         <el-empty v-else-if="!detailLoading" description="未获取到用户详情" />
       </div>
@@ -125,16 +124,18 @@
 </template>
 
 <script setup lang="ts">
-import { ref } from 'vue'
-import { ElMessage } from 'element-plus'
-import { getUserById, searchUsersByUsername } from '@/api/user'
+import { onMounted, ref } from 'vue'
+import { pageUsers, getUserById } from '@/api/user'
 import type { UserInfo } from '@/types'
 
 const keyword = ref('')
 const loading = ref(false)
 const listError = ref(false)
-const searched = ref(false)
+
 const users = ref<UserInfo[]>([])
+const page = ref(1)
+const size = ref(10)
+const total = ref(0)
 
 const detailVisible = ref(false)
 const detailLoading = ref(false)
@@ -145,48 +146,48 @@ function formatTime(t?: string): string {
   return t.replace('T', ' ').slice(0, 19)
 }
 
-async function handleSearch() {
-  const name = keyword.value.trim()
-  if (!name) {
-    ElMessage.warning('请输入完整用户名（后端为精确匹配）')
-    return
-  }
+async function loadList() {
   loading.value = true
   listError.value = false
-  searched.value = true
   try {
-    users.value = await searchUsersByUsername(name)
+    const result = await pageUsers(keyword.value, page.value, size.value)
+    users.value = result.records
+    total.value = result.total
   } catch {
     listError.value = true
     users.value = []
+    total.value = 0
   } finally {
     loading.value = false
   }
 }
 
-function handleReset() {
+function onSearch() {
+  page.value = 1
+  loadList()
+}
+
+function onReset() {
   keyword.value = ''
-  users.value = []
-  searched.value = false
-  listError.value = false
+  page.value = 1
+  size.value = 10
+  loadList()
 }
 
-function handleRowClick(row: UserInfo) {
-  openDetail(row.id)
-}
-
-async function openDetail(id: number) {
+async function openDetail(row: UserInfo) {
   detailVisible.value = true
   detailLoading.value = true
   detail.value = null
   try {
-    detail.value = await getUserById(id)
+    detail.value = await getUserById(row.id)
   } catch {
     detail.value = null
   } finally {
     detailLoading.value = false
   }
 }
+
+onMounted(loadList)
 </script>
 
 <style scoped lang="scss">
@@ -201,28 +202,18 @@ async function openDetail(id: number) {
   flex-wrap: wrap;
   gap: 12px;
 }
-.toolbar-left {
-  display: flex;
-  align-items: center;
-  gap: 10px;
+.page-title {
+  font-size: 16px;
+  font-weight: 600;
+  color: #1f2d3d;
 }
 .toolbar-right {
   display: flex;
   align-items: center;
   gap: 8px;
 }
-.page-title {
-  font-size: 16px;
-  font-weight: 600;
-  color: #1f2d3d;
-}
 .search-input {
-  width: 240px;
-}
-.capability-tip {
-  margin-top: 10px;
-  font-size: 12px;
-  color: #909399;
+  width: 280px;
 }
 .table-card {
   border-radius: 8px;
@@ -233,12 +224,12 @@ async function openDetail(id: number) {
 .retry-btn {
   margin-top: 12px;
 }
+.pagination-bar {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 12px;
+}
 .detail-body {
   min-height: 120px;
-}
-.detail-source {
-  margin-top: 16px;
-  font-size: 12px;
-  color: #909399;
 }
 </style>

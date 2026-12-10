@@ -27,4 +27,21 @@ public interface UserMapper {
             "VALUES (#{username}, #{password}, #{realName}, #{role}, #{status}, #{phone})")
     @Options(useGeneratedKeys = true, keyProperty = "id")
     int insert(UserInfo user);
+
+    @Select("SELECT COUNT(*) FROM user_info")
+    long countAll();
+
+    @Select("SELECT * FROM user_info ORDER BY id ASC LIMIT #{offset}, #{limit}")
+    List<UserInfo> selectByPage(@Param("offset") int offset, @Param("limit") int limit);
+
+    @Select("SELECT COUNT(*) FROM user_info WHERE username LIKE CONCAT('%', #{kw}, '%') " +
+            "OR real_name LIKE CONCAT('%', #{kw}, '%') OR phone LIKE CONCAT('%', #{kw}, '%')")
+    long countByKeyword(@Param("kw") String keyword);
+
+    @Select("SELECT * FROM user_info WHERE username LIKE CONCAT('%', #{kw}, '%') " +
+            "OR real_name LIKE CONCAT('%', #{kw}, '%') OR phone LIKE CONCAT('%', #{kw}, '%') " +
+            "ORDER BY id ASC LIMIT #{offset}, #{limit}")
+    List<UserInfo> selectByKeyword(@Param("kw") String keyword,
+                                   @Param("offset") int offset,
+                                   @Param("limit") int limit);
 }
